@@ -79,6 +79,7 @@ The settings cover every argument in `running.md`:
   (`camera:=none|video|cloud|both|openpose`). The video shows the skeletons when OpenPose runs;
 - **gamepad:** where it's read ([below](#gamepad));
 - **CAN:** `can_interface`, `fault_policy`, `gear_ratio`, `vio`, `odom_tf`, `arm_camera`;
+- **Arm marker detection:** ArUco only, ArUco + keyboard, or None (`arm_keyboard:=`, `arm_aruco:=`);
 - **ArUco marker sizes:** the printed markers' sizes in mm (`marker_size:=`, `marker_sizes:=`,
   [below](#aruco-marker-sizes));
 - **ground station:** the RViz `view`, `fixed_frame`, RViz and Foxglove-bridge toggles;
@@ -111,6 +112,10 @@ effector, which places the ArUco markers and the keyboard relative to `base_link
 `arm.launch.py` runs (real or mock) and `zero` when it's off. **Joints held at 0** is refused next to
 an arm driver, because both would publish `/arm/joint_states`. The arm RealSense starts whenever one
 is plugged in (**Arm RealSense**), in either drivetrain mode, with the ArUco and keyboard nodes.
+**Arm marker detection** (on the card) picks which of them run: **ArUco only**
+(`arm_keyboard:=false`), **ArUco + keyboard** (default), or **None** (`arm_aruco:=false`): just the
+camera and its video, which frees the Jetson's CPU when the arm only picks things up. Foxglove then
+shows the video without marker outlines.
 
 Foxglove opens on the rover's bridge in both modes, with the `rover_arm.json` layout
 ([Foxglove layouts](#foxglove-layouts)): the camera feed with the keyboard's keys drawn over it,

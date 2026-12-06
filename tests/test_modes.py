@@ -187,6 +187,36 @@ class TestModes(unittest.TestCase):
             with self.assertRaises(modes.OptionError, msg=bad):
                 modes.build("teleop-arm", {"arm_hw": "off", "aruco_sizes": bad})
 
+    def test_arm_detection(self):
+        # Default: ArUco + keyboard, nothing passed (rover.launch.py's defaults).
+        _, rover, _, _ = cmds("teleop-arm", arm_hw="off")
+        self.assertNotIn("arm_aruco", rover[0])
+        self.assertNotIn("arm_keyboard", rover[0])
+        _, rover, _, _ = cmds("teleop-arm", arm_hw="off", arm_detection="aruco",
+                              aruco_sizes="40")
+        self.assertIn(" arm_keyboard:=false", rover[0])
+        self.assertNotIn("arm_aruco", rover[0])
+        self.assertIn(" marker_size:=0.04", rover[0])
+        # None: no detection, and no marker sizes for a detector that isn't running.
+        _, rover, _, _ = cmds("teleop-arm", arm_hw="off", arm_detection="none", aruco_sizes="40")
+        self.assertIn(" arm_aruco:=false", rover[0])
+        self.assertNotIn("arm_keyboard", rover[0])
+        self.assertNotIn("marker_size", rover[0])
+        # The arm camera off: nothing about detection either.
+        _, rover, _, _ = cmds("teleop-drive", arm_camera="false", arm_detection="none")
+        self.assertNotIn("arm_aruco", rover[0])
+        # Every drive mode has it; Teleop · Arm shows it on the card.
+        for mode_id in ("teleop-drive", "teleop-arm", "teleop-science", "astronaut"):
+            self.assertIn("arm_detection", modes.MODE_BY_ID[mode_id]["options"], mode_id)
+        self.assertIn("arm_detection", modes.MODE_BY_ID["teleop-arm"]["basic"])
+        self.assertEqual(modes.defaults(modes.MODE_BY_ID["teleop-arm"])["arm_detection"],
+                         "aruco_keyboard")
+        self.assertEqual([c[0] for c in modes.OPTIONS["arm_detection"]["choices"]],
+                         ["aruco", "aruco_keyboard", "none"])
+        for bad in ("keyboard", "off", "all", "none;id"):
+            with self.assertRaises(modes.OptionError, msg=bad):
+                modes.build("teleop-arm", {"arm_hw": "off", "arm_detection": bad})
+
     def test_injection_refused(self):
         for bad in ({"can_interface": "can2; reboot"}, {"rover_extra": "a:=$(id)"},
                     {"ground_extra": "x:=1 && rm"}, {"camera": "cloud;"}, {"gear_ratio": "1e9"},

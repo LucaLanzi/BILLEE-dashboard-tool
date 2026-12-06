@@ -124,6 +124,20 @@ OPTIONS = {
                  "plugged in. Never: don't start it, which saves CPU and USB bandwidth. "
                  "rover.launch.py arm_camera:=."),
     },
+    "arm_detection": {
+        "label": "Arm marker detection", "side": "rover", "type": "select",
+        "choices": [["aruco", "ArUco only"], ["aruco_keyboard", "ArUco + keyboard"],
+                    ["none", "None (camera only)"]],
+        "default": "aruco_keyboard",
+        "help": ("What the arm's RealSense looks for. The camera and its video in Foxglove run "
+                 "either way.\n\n"
+                 "ArUco only: the markers (/arm_cam/aruco/*), no keyboard. ArUco + keyboard "
+                 "(default): the markers and the keyboard's pose and keys from its four markers "
+                 "(/arm_cam/keyboard/*). None: just the camera, no detection, which frees the "
+                 "Jetson's CPU when the arm only picks things up; Foxglove then shows the video "
+                 "without marker outlines.\n\n"
+                 "rover.launch.py arm_aruco:= / arm_keyboard:=."),
+    },
     "aruco_sizes": {
         "label": "ArUco marker sizes (mm)", "side": "rover", "type": "text", "default": "",
         "pattern": r"(?:{t}(?:[\s,]+{t})*)?".format(t=r"(?:\d{1,4}(?:-\d{1,4})?:)?\d+(?:\.\d+)?"),
@@ -313,7 +327,8 @@ OPTIONS = {
 }
 
 DRIVE_OPTIONS = ["drivetrain", "camera", "gamepad", "can_up", "clear_faults", "can_interface",
-                 "fault_policy", "vio", "odom_tf", "gear_ratio", "arm_camera", "aruco_sizes",
+                 "fault_policy", "vio", "odom_tf", "gear_ratio", "arm_camera", "arm_detection",
+                 "aruco_sizes",
                  "status_light", "rover_extra", "view", "rviz", "ground_foxglove", "fixed_frame",
                  "ground_extra"]
 
@@ -347,6 +362,7 @@ MODES = [
         "options": ["arm_hw", "arm_can_interface", "arm_jog", "arm_deadzone", "arm_tf"]
                    + DRIVE_OPTIONS,
         "defaults": {"camera": "cloud"},
+        "basic": ["arm_detection"],  # on the card here; under Advanced in the other modes
         "links": ["foxglove"], "foxglove_layout": "arm",
         "todo": "Xbox drive/arm toggle and motion planning are not built yet.",
     },
@@ -552,8 +568,14 @@ def _drive(plan, o, real, iface, cfg, light=None):
             args.append("odom_tf:=false")
     if o["arm_camera"] != LAUNCH_DEFAULTS["arm_camera"]:
         args.append(f"arm_camera:={o['arm_camera']}")
+    detection = o.get("arm_detection", "aruco_keyboard")
     if o["arm_camera"] != "false":
-        args += aruco_size_args(o.get("aruco_sizes", ""))
+        if detection == "none":
+            args.append("arm_aruco:=false")
+        else:
+            if detection == "aruco":
+                args.append("arm_keyboard:=false")
+            args += aruco_size_args(o.get("aruco_sizes", ""))
     if "arm_tf" in o:  # Teleop · Arm: always explicit (rover.launch.py's auto can't see the arm)
         args.append(f"arm_tf:={arm_tf_arg(o)}")
     else:  # every other mode: no arm model, so the arm doesn't show in RViz / Foxglove

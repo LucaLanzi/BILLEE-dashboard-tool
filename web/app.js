@@ -316,8 +316,10 @@ function renderPanel() {
   const mode = modeById(selected) || CAT.modes[0];
   const panel = $("#modePanel");
   const job = STATE && STATE.job;
-  const basic = mode.options.filter((k) => CAT.options[k].basic);
-  const adv = mode.options.filter((k) => !CAT.options[k].basic);
+  // An option is on the card if it's basic everywhere, or in this mode's own "basic" list.
+  const isBasic = (k) => CAT.options[k].basic || (mode.basic || []).includes(k);
+  const basic = mode.options.filter(isBasic);
+  const adv = mode.options.filter((k) => !isBasic(k));
   const runBtn = h("button", { class: "run", id: "runBtn", onclick: () => runOrStop(mode) }, "Run");
 
   const advBody = h("div", {});
