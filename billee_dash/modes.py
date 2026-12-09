@@ -138,19 +138,45 @@ OPTIONS = {
                  "without marker outlines.\n\n"
                  "rover.launch.py arm_aruco:= / arm_keyboard:=."),
     },
+    "aruco_dictionary": {
+        "label": "ArUco dictionary", "side": "rover", "type": "select",
+        "choices": [["DICT_4X4_50", "4x4_50 (URC 2027)"],
+                    ["DICT_5X5_50", "5x5_50 (our older test prints)"]],
+        "default": "DICT_4X4_50",
+        "help": ("The ArUco library the arm camera looks for. URC 2027 uses 4x4_50 for every "
+                 "marker: the keyboard's, the key and keyhole's, and the AR posts (rules 1.d, "
+                 "1.e.xii). A marker from another library is simply not seen.\n\n"
+                 "5x5_50 only for markers printed before the switch to the URC library. "
+                 "rover.launch.py aruco_dictionary:=."),
+    },
+    "keyboard_ids": {
+        "label": "Keyboard marker ids", "side": "rover", "type": "text", "default": "",
+        "pattern": r"(?:\d{1,2}(?:[\s,]+\d{1,2}){3})?",
+        "placeholder": "10 11 12 13",
+        "help": ("The ids of the four ArUco markers by the keyboard's corners, in this order: "
+                 "bottom left, top left, bottom right, top right (the keyboard is mounted "
+                 "upright; bottom = the space bar's side). URC doesn't publish them in "
+                 "advance: read them off the markers on the day (the ArUco overlay in Foxglove "
+                 "shows each marker's id).\n\n"
+                 "Empty (default) = the rover's keyboard_layout.yaml: 10 11 12 13. "
+                 "rover.launch.py keyboard_ids:=."),
+    },
     "aruco_sizes": {
         "label": "ArUco marker sizes (mm)", "side": "rover", "type": "text", "default": "",
         "pattern": r"(?:{t}(?:[\s,]+{t})*)?".format(t=r"(?:\d{1,4}(?:-\d{1,4})?:)?\d+(?:\.\d+)?"),
-        "placeholder": "50 10-13:30",
+        "placeholder": "20 5:10",
         "help": ("The printed size of the ArUco markers, in mm: the side of the black square "
                  "measured with a ruler, without the white border. The camera needs it for a "
                  "marker's orientation, and for its distance when depth isn't available. A "
                  "wrong size gives wrong distances, and the keyboard fit is rejected.\n\n"
-                 "A number sets every marker (40). id:mm or first-last:mm sets some ids "
-                 "(10-13:30, the keyboard's four markers). Combine them with spaces: 50 "
-                 "10-13:30.\n\n"
-                 "Empty (default) = the rover's config files: 50 mm, keyboard markers 10-13 "
-                 "30 mm. rover.launch.py marker_size:= / marker_sizes:=."),
+                 "A number sets every marker (20). id:mm or first-last:mm sets some ids, "
+                 "e.g. the 1 x 1 cm markers on the key and keyhole once you know their ids "
+                 "(5:10). Combine them with spaces: 20 5:10.\n\n"
+                 "URC 2027 (rules 1.d): keyboard markers 2 x 2 cm, key and keyhole markers "
+                 "1 x 1 cm. Measure the black square on the day: if the rules' size includes "
+                 "the white border, the black square is smaller (15 mm for 2 cm).\n\n"
+                 "Empty (default) = the rover's config files: every marker 20 mm. "
+                 "rover.launch.py marker_size:= / marker_sizes:=."),
     },
     "rover_extra": {
         "label": "Extra rover args", "side": "rover", "type": "args", "default": "",
@@ -328,7 +354,7 @@ OPTIONS = {
 
 DRIVE_OPTIONS = ["drivetrain", "camera", "gamepad", "can_up", "clear_faults", "can_interface",
                  "fault_policy", "vio", "odom_tf", "gear_ratio", "arm_camera", "arm_detection",
-                 "aruco_sizes",
+                 "keyboard_ids", "aruco_dictionary", "aruco_sizes",
                  "status_light", "rover_extra", "view", "rviz", "ground_foxglove", "fixed_frame",
                  "ground_extra"]
 
@@ -362,7 +388,8 @@ MODES = [
         "options": ["arm_hw", "arm_can_interface", "arm_jog", "arm_deadzone", "arm_tf"]
                    + DRIVE_OPTIONS,
         "defaults": {"camera": "cloud"},
-        "basic": ["arm_detection"],  # on the card here; under Advanced in the other modes
+        # On the card here (set on the day); under Advanced in the other modes.
+        "basic": ["arm_detection", "keyboard_ids"],
         "links": ["foxglove"], "foxglove_layout": "arm",
         "todo": "Xbox drive/arm toggle and motion planning are not built yet.",
     },
@@ -460,6 +487,8 @@ def validate(mode, values):
             if key == "aruco_sizes":
                 text = " ".join(text.replace(",", " ").split())
                 parse_aruco_sizes(text)  # ranges and sizes, beyond what the pattern checks
+            elif key == "keyboard_ids":
+                text = " ".join(str(i) for i in parse_keyboard_ids(text))
             out[key] = text
         elif kind == "args":
             text = " ".join(str(raw).split())
@@ -499,7 +528,28 @@ def joy_steps(port=JOY_RELAY_PORT):
 
 
 ARUCO_MM = (5.0, 1000.0)  # a marker's printed side the arm camera can plausibly use, mm
-ARUCO_MAX_ID = 999        # DICT_*_1000 has ids 0-999
+ARUCO_MAX_ID = 49         # DICT_4X4_50 (URC) and DICT_5X5_50 have ids 0-49
+
+
+def parse_keyboard_ids(text):
+    """"3, 7 12 20" -> [3, 7, 12, 20]: the keyboard's four marker ids, or [] for the layout's.
+    Raises OptionError."""
+    label = OPTIONS["keyboard_ids"]["label"]
+    tokens = str(text or "").replace(",", " ").split()
+    if not tokens:
+        return []
+    try:
+        ids = [int(t) for t in tokens]
+    except ValueError:
+        raise OptionError(f"{label}: '{text}' is not four ids, e.g. 10 11 12 13")
+    if len(ids) != 4:
+        raise OptionError(f"{label}: {len(ids)} ids; give all four (bottom left, top left, "
+                          "bottom right, top right)")
+    if len(set(ids)) != 4:
+        raise OptionError(f"{label}: {' '.join(tokens)}: each id must be different")
+    if not all(0 <= i <= ARUCO_MAX_ID for i in ids):
+        raise OptionError(f"{label}: ids are 0-{ARUCO_MAX_ID} (4x4_50)")
+    return ids
 
 
 def parse_aruco_sizes(text):
@@ -575,7 +625,13 @@ def _drive(plan, o, real, iface, cfg, light=None):
         else:
             if detection == "aruco":
                 args.append("arm_keyboard:=false")
+            dictionary = o.get("aruco_dictionary", OPTIONS["aruco_dictionary"]["default"])
+            if dictionary != OPTIONS["aruco_dictionary"]["default"]:
+                args.append(f"aruco_dictionary:={dictionary}")
             args += aruco_size_args(o.get("aruco_sizes", ""))
+            ids = parse_keyboard_ids(o.get("keyboard_ids", ""))
+            if ids and detection == "aruco_keyboard":
+                args.append("keyboard_ids:=" + ",".join(str(i) for i in ids))
     if "arm_tf" in o:  # Teleop · Arm: always explicit (rover.launch.py's auto can't see the arm)
         args.append(f"arm_tf:={arm_tf_arg(o)}")
     else:  # every other mode: no arm model, so the arm doesn't show in RViz / Foxglove

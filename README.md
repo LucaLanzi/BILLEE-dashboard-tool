@@ -80,6 +80,8 @@ The settings cover every argument in `running.md`:
 - **gamepad:** where it's read ([below](#gamepad));
 - **CAN:** `can_interface`, `fault_policy`, `gear_ratio`, `vio`, `odom_tf`, `arm_camera`;
 - **Arm marker detection:** ArUco only, ArUco + keyboard, or None (`arm_keyboard:=`, `arm_aruco:=`);
+- **Keyboard marker ids** and **ArUco dictionary:** the URC markers on the day (`keyboard_ids:=`,
+  `aruco_dictionary:=`, [below](#urc-markers-dictionary-keyboard-ids-sizes));
 - **ArUco marker sizes:** the printed markers' sizes in mm (`marker_size:=`, `marker_sizes:=`,
   [below](#aruco-marker-sizes));
 - **ground station:** the RViz `view`, `fixed_frame`, RViz and Foxglove-bridge toggles;
@@ -126,6 +128,18 @@ the markers show in `odom` as well as `base_link`. The arm's TF needs `/arm/join
 **Arm** Mock or Real, `arm_bringup` must be built on the rover (`pixi run build --packages-up-to
 arm_bringup`), or the arm, the camera and the markers have nowhere to attach.
 
+#### URC markers: dictionary, keyboard ids, sizes
+
+URC 2027 (rules 1.d, 1.e.xii) uses ArUco **4x4_50** for every marker: 2 × 2 cm by the keyboard's
+corners (a Redragon K552, mounted upright), 1 × 1 cm on the key and keyhole, 20 cm faces on the AR
+posts. The rules don't publish the ids.
+
+- **Keyboard marker ids** (on the Teleop · Arm card): the four ids read off the keyboard's markers
+  on the day, bottom left, top left, bottom right, top right (`keyboard_ids:=3,7,21,40`). Empty =
+  the rover's `keyboard_layout.yaml` (10 11 12 13). Only passed with ArUco + keyboard detection.
+- **ArUco dictionary** (Advanced): 4x4_50 (default, URC) or 5x5_50 for older test prints
+  (`aruco_dictionary:=DICT_5X5_50`).
+
 #### ArUco marker sizes
 
 **ArUco marker sizes (mm)** (Advanced, every mode with the arm RealSense) sets the printed side of
@@ -133,13 +147,13 @@ the markers' black square, as measured with a ruler, without editing the rover's
 
 | Value | Passes to `rover.launch.py` | Means |
 |---|---|---|
-| *(empty, default)* | nothing | the rover's `config/aruco.yaml` and `keyboard_layout.yaml`: 50 mm, keyboard markers 10-13 30 mm |
-| `40` | `marker_size:=0.04` | every marker without a size of its own is 40 mm |
-| `10-13:40` | `marker_sizes:=10-13:0.04` | markers 10 to 13 (the keyboard's) are 40 mm |
-| `50 10-13:30, 7:100` | `marker_size:=0.05 marker_sizes:=10-13:0.03,7:0.1` | both; `id:mm` and `first-last:mm` entries, spaces or commas |
+| *(empty, default)* | nothing | the rover's `config/aruco.yaml` and `keyboard_layout.yaml`: every marker 20 mm (URC 2027's keyboard markers) |
+| `15` | `marker_size:=0.015` | every marker without a size of its own is 15 mm |
+| `5:10` | `marker_sizes:=5:0.01` | marker 5 (e.g. a 1 × 1 cm key/keyhole marker) is 10 mm |
+| `20 5-6:10, 7:100` | `marker_size:=0.02 marker_sizes:=5-6:0.01,7:0.1` | both; `id:mm` and `first-last:mm` entries, spaces or commas |
 
 The per-id sizes reach both the ArUco node and the keyboard node, which fits the keyboard with the
-same sizes; ids not named keep the size their config gives them. Sizes are 5-1000 mm, ids 0-999.
+same sizes; ids not named keep the size their config gives them. Sizes are 5-1000 mm, ids 0-49.
 A wrong size moves the markers' PnP distance and gets the keyboard fit rejected ("reprojection
 error" in `keyboard_node`'s status line).
 

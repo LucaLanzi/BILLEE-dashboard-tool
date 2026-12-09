@@ -217,6 +217,38 @@ class TestModes(unittest.TestCase):
             with self.assertRaises(modes.OptionError, msg=bad):
                 modes.build("teleop-arm", {"arm_hw": "off", "arm_detection": bad})
 
+    def test_urc_markers(self):
+        # URC 2027 (rules 1.d): 4x4_50 is the default and passes nothing (the rover's config is
+        # 4x4_50 too); the older 5x5 prints are an explicit choice.
+        self.assertEqual(modes.OPTIONS["aruco_dictionary"]["default"], "DICT_4X4_50")
+        _, rover, _, _ = cmds("teleop-arm", arm_hw="off")
+        self.assertNotIn("aruco_dictionary", rover[0])
+        self.assertNotIn("keyboard_ids", rover[0])
+        _, rover, _, _ = cmds("teleop-arm", arm_hw="off", aruco_dictionary="DICT_5X5_50")
+        self.assertIn(" aruco_dictionary:=DICT_5X5_50", rover[0])
+        with self.assertRaises(modes.OptionError):
+            modes.build("teleop-arm", {"arm_hw": "off", "aruco_dictionary": "DICT_6X6_250"})
+        # No detection: nothing about markers at all.
+        _, rover, _, _ = cmds("teleop-arm", arm_hw="off", arm_detection="none",
+                              aruco_dictionary="DICT_5X5_50", keyboard_ids="1 2 3 4")
+        self.assertNotIn("aruco_dictionary", rover[0])
+        self.assertNotIn("keyboard_ids", rover[0])
+
+    def test_keyboard_ids(self):
+        # The ids read off the markers on the day, in the layout's corner order.
+        plan = modes.build("teleop-arm", {"arm_hw": "off", "keyboard_ids": " 3, 7 21,40 "})
+        self.assertEqual(plan["options"]["keyboard_ids"], "3 7 21 40")  # normalised
+        self.assertIn(" keyboard_ids:=3,7,21,40", plan["rover"][0]["cmd"])
+        # ArUco only: no keyboard_node, so no ids for it.
+        _, rover, _, _ = cmds("teleop-arm", arm_hw="off", arm_detection="aruco",
+                              keyboard_ids="3 7 21 40")
+        self.assertNotIn("keyboard_ids", rover[0])
+        self.assertIn("keyboard_ids", modes.MODE_BY_ID["teleop-arm"]["basic"])
+        for bad in ("3 7 21", "3 7 21 40 41", "3 3 21 40", "3 7 21 50", "a b c d",
+                    "3 7 21 40;id", "-1 7 21 40"):
+            with self.assertRaises(modes.OptionError, msg=bad):
+                modes.build("teleop-arm", {"arm_hw": "off", "keyboard_ids": bad})
+
     def test_injection_refused(self):
         for bad in ({"can_interface": "can2; reboot"}, {"rover_extra": "a:=$(id)"},
                     {"ground_extra": "x:=1 && rm"}, {"camera": "cloud;"}, {"gear_ratio": "1e9"},
