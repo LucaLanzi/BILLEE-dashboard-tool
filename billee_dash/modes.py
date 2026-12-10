@@ -153,7 +153,7 @@ OPTIONS = {
         "label": "Keyboard marker ids", "side": "rover", "type": "text", "default": "",
         "pattern": r"(?:\d{1,2}(?:[\s,]+\d{1,2}){3})?",
         "placeholder": "10 11 12 13",
-        "help": ("The ids of the four ArUco markers by the keyboard's corners, in this order: "
+        "help": ("The ids of the four ArUco markers on the keyboard's corners, in this order: "
                  "bottom left, top left, bottom right, top right (the keyboard is mounted "
                  "upright; bottom = the space bar's side). URC doesn't publish them in "
                  "advance: read them off the markers on the day (the ArUco overlay in Foxglove "
@@ -164,18 +164,18 @@ OPTIONS = {
     "aruco_sizes": {
         "label": "ArUco marker sizes (mm)", "side": "rover", "type": "text", "default": "",
         "pattern": r"(?:{t}(?:[\s,]+{t})*)?".format(t=r"(?:\d{1,4}(?:-\d{1,4})?:)?\d+(?:\.\d+)?"),
-        "placeholder": "20 5:10",
+        "placeholder": "15 5:7.5",
         "help": ("The printed size of the ArUco markers, in mm: the side of the black square "
                  "measured with a ruler, without the white border. The camera needs it for a "
                  "marker's orientation, and for its distance when depth isn't available. A "
                  "wrong size gives wrong distances, and the keyboard fit is rejected.\n\n"
-                 "A number sets every marker (20). id:mm or first-last:mm sets some ids, "
-                 "e.g. the 1 x 1 cm markers on the key and keyhole once you know their ids "
-                 "(5:10). Combine them with spaces: 20 5:10.\n\n"
-                 "URC 2027 (rules 1.d): keyboard markers 2 x 2 cm, key and keyhole markers "
-                 "1 x 1 cm. Measure the black square on the day: if the rules' size includes "
-                 "the white border, the black square is smaller (15 mm for 2 cm).\n\n"
-                 "Empty (default) = the rover's config files: every marker 20 mm. "
+                 "A number sets every marker (16). id:mm or first-last:mm sets some ids, "
+                 "e.g. the key and keyhole markers once you know their ids (5:7.5). Combine "
+                 "them with spaces: 15 5:7.5.\n\n"
+                 "URC 2027 (rules 1.d): the sizes include the one-cell white border, so the "
+                 "keyboard's 2 x 2 cm markers are a 15 mm black square and the key and "
+                 "keyhole's 1 x 1 cm are 7.5 mm.\n\n"
+                 "Empty (default) = the rover's config files: every marker 15 mm. "
                  "rover.launch.py marker_size:= / marker_sizes:=."),
     },
     "rover_extra": {

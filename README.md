@@ -130,9 +130,11 @@ arm_bringup`), or the arm, the camera and the markers have nowhere to attach.
 
 #### URC markers: dictionary, keyboard ids, sizes
 
-URC 2027 (rules 1.d, 1.e.xii) uses ArUco **4x4_50** for every marker: 2 × 2 cm by the keyboard's
-corners (a Redragon K552, mounted upright), 1 × 1 cm on the key and keyhole, 20 cm faces on the AR
-posts. The rules don't publish the ids.
+URC 2027 (rules 1.d, 1.e.xii) uses ArUco **4x4_50** for every marker: 2 × 2 cm on the keyboard's
+four corners (a Redragon K552, mounted upright), 1 × 1 cm on the key and keyhole, 20 cm faces on the
+AR posts. The sizes include the one-cell white border, so the black squares are 15 mm, 7.5 mm and
+15 cm. The rules don't publish the ids. The rover needs 3 of the keyboard's 4 markers in view to
+place it (~0.5 m away at 640×480); closer in, it keeps that pose.
 
 - **Keyboard marker ids** (on the Teleop · Arm card): the four ids read off the keyboard's markers
   on the day, bottom left, top left, bottom right, top right (`keyboard_ids:=3,7,21,40`). Empty =
@@ -147,10 +149,10 @@ the markers' black square, as measured with a ruler, without editing the rover's
 
 | Value | Passes to `rover.launch.py` | Means |
 |---|---|---|
-| *(empty, default)* | nothing | the rover's `config/aruco.yaml` and `keyboard_layout.yaml`: every marker 20 mm (URC 2027's keyboard markers) |
-| `15` | `marker_size:=0.015` | every marker without a size of its own is 15 mm |
-| `5:10` | `marker_sizes:=5:0.01` | marker 5 (e.g. a 1 × 1 cm key/keyhole marker) is 10 mm |
-| `20 5-6:10, 7:100` | `marker_size:=0.02 marker_sizes:=5-6:0.01,7:0.1` | both; `id:mm` and `first-last:mm` entries, spaces or commas |
+| *(empty, default)* | nothing | the rover's `config/aruco.yaml` and `keyboard_layout.yaml`: every marker 15 mm (URC 2027's 2 × 2 cm keyboard markers) |
+| `16` | `marker_size:=0.016` | every marker without a size of its own is 16 mm |
+| `5:7.5` | `marker_sizes:=5:0.0075` | marker 5 (e.g. a 1 × 1 cm key/keyhole marker) is 7.5 mm |
+| `15 5-6:7.5, 7:100` | `marker_size:=0.015 marker_sizes:=5-6:0.0075,7:0.1` | both; `id:mm` and `first-last:mm` entries, spaces or commas |
 
 The per-id sizes reach both the ArUco node and the keyboard node, which fits the keyboard with the
 same sizes; ids not named keep the size their config gives them. Sizes are 5-1000 mm, ids 0-49.
