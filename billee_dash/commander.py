@@ -509,14 +509,45 @@ class Commander:
         finally:
             self.building.discard(side)
 
-    def rebuild_container(self, side):
-        """Rebuild Container, from the page. Not while a mode runs: it removes the container."""
+    def rebuild_container(self, side, build=True):
+        """Rebuild Container, from the page. Not while a mode runs: it removes the container.
+        build: then `pixi run build` over the whole workspace in the new container."""
         job = self.job
         if job and job["state"] in ("starting", "running", "degraded", "stopping"):
             raise ClientError(f"{job['title']} is {job['state']}: stop it first (a rebuild "
                               f"removes the {side} container)")
         self.note(f"rebuilding the {side} dev container")
-        return self.client(side).container_rebuild(self.container_spec(side))
+        p = self.client(side).container_rebuild(self.container_spec(side))
+        if build:
+            # Rebuilding the container doesn't compile ros2_ws: a pulled package (a new node, a
+            # new package) stays missing from install/ and the next launch dies on it. Build the
+            # whole workspace once the new container is up, as the Build panel would.
+            with self.job_lock:
+                self.building.add(side)
+            threading.Thread(target=self._rebuild_then_build, args=(side, p["id"]),
+                             daemon=True).start()
+        return p
+
+    def _rebuild_then_build(self, side, proc_id):
+        step = None
+        try:
+            # the image build can take long (OpenPose when an early layer changed)
+            done = self.wait_proc(side, proc_id, timeout=4 * 3600, cancellable=False)
+            if not done:
+                self.note(f"{side}: not building the workspace: the container rebuild timed out",
+                          stream="err")
+            elif done.get("rc") != 0:
+                self.note(f"{side}: not building the workspace: the container rebuild failed "
+                          f"(exit {done.get('rc')})", stream="err")
+            else:
+                step = modes.build_step("", False, self.cfg[side].get("build_args", ""))
+        except (ClientError, ConnectionError) as e:
+            self.note(f"{side}: not building the workspace after the rebuild: {e}", stream="err")
+        finally:
+            if step is None:
+                self.building.discard(side)
+        if step is not None:
+            self._build(side, step)  # takes side out of self.building when it's done
 
     def can_action(self, body):
         step = modes.can_command(body.get("action"), body.get("iface", "can2"),
@@ -918,7 +949,8 @@ def make_handler(cmd):
                     if action == "start":
                         return self._send(200, cmd.client(side).container_start(spec))
                     if action == "rebuild":
-                        return self._send(200, cmd.rebuild_container(side))
+                        return self._send(200, cmd.rebuild_container(
+                            side, build=bool(body.get("build", True))))
                     if action == "stop_ros":
                         return self._send(200, {"result": cmd.client(side).container_stop_ros(spec)})
                     raise ValueError("action must be start, rebuild or stop_ros")

@@ -205,6 +205,59 @@ class TestCommanderBuild(unittest.TestCase):
         with self.assertRaises(commander.ClientError):
             c.rebuild_container("rover")
 
+    def fake_client(self, rebuild_rc):
+        """A rover client whose container rebuild has already ended with rebuild_rc."""
+        started = []
+
+        class Fake:
+            def container_rebuild(self, spec):
+                return {"id": "container-rover", "state": "running"}
+
+            def procs(self):
+                return [{"id": "container-rover", "state": "exited" if rebuild_rc == 0
+                         else "failed", "rc": rebuild_rc}] + [
+                    {"id": s["id"], "state": "exited", "rc": 0} for s in started]
+
+            def status(self, containers, services=()):
+                return {"containers": {"rover": {"state": "running"}}}
+
+            def start(self, spec):
+                started.append(spec)
+                return {"id": spec["id"], "state": "running"}
+
+        return Fake(), started
+
+    def wait_idle(self, c, side="rover"):
+        for _ in range(100):
+            if side not in c.building:
+                return
+            time.sleep(0.05)
+        self.fail("the build after the rebuild never finished")
+
+    def test_rebuild_then_builds_the_workspace(self):
+        """A rebuilt container gets `pixi run build` over the whole workspace."""
+        _, c = self.commander()
+        fake, started = self.fake_client(0)
+        c.client = lambda side: fake
+        c.rebuild_container("rover")
+        self.wait_idle(c)
+        self.assertEqual(len(started), 1)
+        self.assertEqual((started[0]["id"], started[0]["tag"]), ("build", "build"))
+        self.assertTrue(started[0]["cmd"].endswith(
+            "pixi run -e l4t build --parallel-workers 2 --executor sequential"), started[0]["cmd"])
+
+    def test_no_build_after_a_failed_rebuild_or_when_asked(self):
+        _, c = self.commander()
+        fake, started = self.fake_client(1)
+        c.client = lambda side: fake
+        c.rebuild_container("rover")
+        self.wait_idle(c)
+        fake, started2 = self.fake_client(0)
+        c.client = lambda side: fake
+        c.rebuild_container("rover", build=False)
+        self.assertNotIn("rover", c.building)
+        self.assertEqual(started + started2, [])
+
     def test_gds_services(self):
         from billee_dash import commander
         self.assertEqual(commander.load_config()["rover"]["services"],

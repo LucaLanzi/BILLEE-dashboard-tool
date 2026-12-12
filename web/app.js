@@ -40,9 +40,13 @@ function toast(msg, bad = false) {
   toast.t = setTimeout(() => (t.className = ""), bad ? 6000 : 3000);
 }
 
-function confirmBox(text, go = "Go") {
+// check: optional {label, checked} for a checkbox under the text; read it after with
+// $("#confirmCheck").checked
+function confirmBox(text, go = "Go", check = null) {
   const d = $("#confirm");
   $("#confirmText").textContent = text;
+  $("#confirmCheckRow").hidden = !check;
+  if (check) { $("#confirmCheckText").textContent = check.label; $("#confirmCheck").checked = !!check.checked; }
   $("#confirmYes").textContent = go;
   d.returnValue = "";
   d.showModal();
@@ -522,10 +526,13 @@ async function rebuildContainer(side) {
   const ok = await confirmBox(`Rebuild the ${side} dev container?\n\n` +
     `Like VS Code's Rebuild Container: removes the container, builds its image again from ${CAT.devcontainers[side]} ` +
     "(Docker's cache keeps the slow layers) and creates a new one. Every process in it stops, and a VS Code window " +
-    "attached to it disconnects. The workspace, its builds and pixi environment stay.", "Rebuild");
+    "attached to it disconnects. The workspace, its builds and pixi environment stay.", "Rebuild",
+    { label: "Then build the workspace (pixi run build: colcon over ros2_ws), so pulled code is installed", checked: true });
   if (!ok) return;
+  const build = $("#confirmCheck").checked;
   openDrawer(true); setTab(side);
-  act("/api/container", { side, action: "rebuild" }, `Rebuilding the ${side} container`);
+  act("/api/container", { side, action: "rebuild", build },
+    `Rebuilding the ${side} container${build ? ", then building the workspace" : ""}`);
 }
 
 function renderSystems() {

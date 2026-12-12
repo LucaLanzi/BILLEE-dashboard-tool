@@ -283,6 +283,11 @@ in the dev containers, as you would in a `pixi shell`:
 2. It builds the image again from the container's `devcontainer.json`. Docker's cache keeps the
    slow layers, so OpenPose isn't recompiled unless an early layer changed.
 3. It creates a new container and runs its lifecycle commands (`postStartCommand`, `pixi install`).
+4. With **Then build the workspace** ticked (the default), it runs `pixi run build` over the whole
+   workspace once the rebuild succeeded, the same as the Build panel with no packages (the
+   machine's `build_args` included). Steps 1-3 don't compile `ros2_ws`, so without the build,
+   code pulled since the last build isn't installed: a launch that uses a new node dies with
+   `executable '…' not found`.
 
 - **What stays:** the workspace is the repo, mounted into the container, so `ros2_ws/build`,
   `install` and `.pixi` stay.
