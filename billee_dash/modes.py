@@ -432,7 +432,7 @@ MODES = [
     },
     {
         "id": "arm-setup", "group": "test", "title": "Arm · RoboClaw setup", "short": "RC setup",
-        "summary": "Pick one RoboClaw motor, jog it by PWM (LT + left stick, 10 %), set its "
+        "summary": "Pick one RoboClaw motor, jog it by PWM (LT + left stick, up to 30 %), set its "
                    "zero / min / max, save them to its EEPROM",
         "options": [], "links": [],
     },

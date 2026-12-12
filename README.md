@@ -108,9 +108,10 @@ the gripper); the solenoid isn't one.
 - **One motor at a time.** The panel's banner shows the selected motor (and the header a
   *RoboClaw setup* pill); it turns orange while jogging. Pick another with the dropdown or the
   gamepad's **X / B** (LT released). Switching stops every channel and drops unsaved edits.
-- **Jog:** hold **LT** and push the **left stick**: duty on the selected channel only, at most
-  **10 %** PWM, with no position limits. Release LT, or lose the gamepad stream for 0.3 s, and it
-  is 0.
+- **Jog:** hold **LT** and push the **left stick**: duty on the selected channel only, with no
+  position limits. Full stick = the **Jog limit** slider: each motor starts at 10 % of full PWM;
+  axes 4 and 5 go up to 30 %, the gripper stays at most 10 %. Release LT, or lose the gamepad
+  stream for 0.3 s, and it is 0.
 - **Zero here:** sets the encoder count to 0 where the motor is. It isn't saved: a quadrature
   count is 0 at every power-up anyway, so 0 is "where the arm was at power-up". Power the arm on
   at its home pose, or re-zero it here before Teleop · Arm.

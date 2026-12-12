@@ -212,6 +212,8 @@ h3 { font-size: 13px; margin: 0 0 12px; color: var(--muted); font-weight: 600; l
 .rc-track .rc-mark.out { background: var(--bad); }
 .rc-num { width: 90px; padding: 3px 6px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 6px; font-family: var(--mono); }
 .rc-pending { color: var(--accent); }
+.rc-duty { width: 220px; accent-color: var(--accent); }
+.rc-duty-val { font: 600 14px var(--mono); min-width: 3.5em; }
 .rc-ok { color: var(--ok); }
 .rc-bad { color: var(--bad); }
 .rc-msg { font: 12.5px var(--mono); color: var(--muted); min-height: 1em; }

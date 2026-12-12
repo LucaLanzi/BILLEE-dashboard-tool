@@ -13,7 +13,8 @@ It listens on 127.0.0.1:<port> (the dashboard's gamepad tunnel) for JSON lines:
 and prints its state as one line `rc_setup {json}` (the dashboard folds it into its page).
 
 Only the selected motor moves: hold LT (axis 2 below -0.5) and push the left stick (axis 1); duty
-is the stick times MAX_DUTY (10 %). Every other channel gets duty 0. X / B (buttons 2 / 1) pick the
+is the stick times that motor's jog limit (a slider in the page: up to 30 % for the arm axes,
+10 % for the gripper; 10 % to start). Every other channel gets duty 0. X / B (buttons 2 / 1) pick the
 next / previous motor while LT is released. With no fresh gamepad line for STALE_S the duty is 0.
 
 Zero: sets the encoder count to 0 where the motor is (RAM only: a quadrature count is 0 at every
@@ -32,7 +33,9 @@ import struct
 import sys
 import time
 
-MAX_DUTY = 0.10        # fraction of full PWM the jog may use
+MAX_DUTY = 0.10        # jog limit each motor starts at (fraction of full PWM)
+AXIS_DUTY_CAP = 0.30   # the most the slider allows for an arm axis (joint_arm_*)
+TOOL_DUTY_CAP = 0.10   # ... and for anything else (the gripper)
 STALE_S = 0.3          # gamepad input older than this: duty 0
 TICK_S = 0.05          # 20 Hz
 STATE_S = 0.2          # state line / readings every 0.2 s
@@ -195,8 +198,12 @@ def load_motors(path):
         joint = a["joint"]
         ch = 1 if str(a.get("channel", "M1")).upper() == "M1" else 2
         motors.append({"joint": joint, "address": int(a["address"]), "channel": ch,
-                       "label": joint_label(joint)})
+                       "label": joint_label(joint), "duty_cap": duty_cap(joint)})
     return motors
+
+
+def duty_cap(joint):
+    return AXIS_DUTY_CAP if joint.startswith("joint_arm_") else TOOL_DUTY_CAP
 
 
 def joint_label(joint):
@@ -219,6 +226,7 @@ class Setup:
         self.units = {}           # address -> RoboClaw
         self.sel = 0
         self.pending = {}         # joint -> {"min", "max"} not saved yet
+        self.duty_limit = {m["joint"]: min(MAX_DUTY, self.cap(m)) for m in motors}
         self.saved = {}           # joint -> position PID read from the unit
         self.live = {}            # joint -> {"count", "pwm", "current"}
         self.battery = {}         # address -> V
@@ -281,6 +289,10 @@ class Setup:
     def log(self, text):
         self.out(text)
 
+    @staticmethod
+    def cap(m):
+        return m.get("duty_cap", duty_cap(m["joint"]))
+
     def selected(self):
         return self.motors[self.sel] if self.motors else None
 
@@ -294,11 +306,12 @@ class Setup:
                            "connected": x["address"] in self.units,
                            "saved_min": s.get("min"), "saved_max": s.get("max"),
                            "p": s.get("p"), "pending_min": p.get("min"), "pending_max": p.get("max"),
-                           "dirty": bool(p)})
+                           "dirty": bool(p), "duty_cap": self.cap(x),
+                           "duty_limit": self.duty_limit[x["joint"]]})
         return {"selected": m["joint"] if m else None, "index": self.sel, "motors": motors,
                 "jogging": self.jogging(), "duty": self.duty_now.get(
                     (m["address"], m["channel"]), 0.0) if m else 0.0,
-                "max_duty": MAX_DUTY, "battery": self.battery, "busy": self.busy,
+                "max_duty": self.duty_limit[m["joint"]] if m else MAX_DUTY, "battery": self.battery, "busy": self.busy,
                 "msg": self.msg, "err": self.err}
 
     def emit(self):
@@ -318,7 +331,7 @@ class Setup:
         if not self.jogging():
             return 0.0
         ly = self.pad[0][1] if len(self.pad[0]) > 1 else 0.0
-        return max(-1.0, min(1.0, ly)) * MAX_DUTY
+        return max(-1.0, min(1.0, ly)) * self.duty_limit[self.selected()["joint"]]
 
     def send_duty(self, m, fraction):
         key = (m["address"], m["channel"])
@@ -462,6 +475,16 @@ class Setup:
         p["min"], p["max"] = int(c["min"]), int(c["max"])
         self.msg = f"{m['joint']}: range {p['min']} .. {p['max']} (not saved yet)"
 
+    def cmd_set_duty(self, c):
+        """The selected motor's jog limit, a fraction 0 .. its cap (the page's slider)."""
+        m = self.selected()
+        if c.get("joint") and c["joint"] != m["joint"]:
+            self.err = f"{c['joint']} isn't the selected motor ({m['joint']})"
+            return
+        v = max(0.0, min(self.cap(m), float(c.get("value", 0.0))))
+        self.duty_limit[m["joint"]] = round(v, 3)
+        self.msg = f"{m['joint']}: jog limit {round(v * 100)} % PWM"
+
     def cmd_revert(self, c):
         m = self.selected()
         self.pending.pop(m["joint"], None)
@@ -582,7 +605,8 @@ def serve(setup, port, stop=None):
         signal.signal(signal.SIGTERM, lambda *_: stop.append(1))
         signal.signal(signal.SIGINT, lambda *_: stop.append(1))
     setup.log(f"listening on 127.0.0.1:{port}; hold LT + left stick to jog the selected motor "
-              f"(at most {int(MAX_DUTY * 100)} % PWM)")
+              f"(starts at {int(MAX_DUTY * 100)} % PWM; the page's slider: up to "
+              f"{int(AXIS_DUTY_CAP * 100)} % on the arm axes)")
     setup.emit()
     try:
         while not stop:

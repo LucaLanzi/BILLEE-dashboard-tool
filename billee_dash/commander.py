@@ -492,7 +492,7 @@ class Commander:
         self.joy.send(axes, buttons)
         return {"ok": True}
 
-    RC_SETUP_CMDS = ("select", "next", "prev", "zero", "set_min", "set_max", "set_range",
+    RC_SETUP_CMDS = ("select", "next", "prev", "zero", "set_min", "set_max", "set_range", "set_duty",
                      "revert", "save")
 
     def rc_setup(self, body):
@@ -504,8 +504,13 @@ class Commander:
         if cmd not in self.RC_SETUP_CMDS:
             raise ClientError(f"unknown RoboClaw setup command {cmd!r}")
         msg = {"cmd": cmd}
-        if cmd in ("select", "save") and body.get("joint"):
+        if cmd in ("select", "save", "set_duty") and body.get("joint"):
             msg["joint"] = str(body["joint"])
+        if cmd == "set_duty":
+            try:
+                msg["value"] = max(0.0, min(1.0, float(body["value"])))
+            except (KeyError, TypeError, ValueError):
+                raise ClientError("set_duty needs a value 0 .. 1")
         if cmd == "set_range":
             try:
                 msg["min"], msg["max"] = int(body["min"]), int(body["max"])

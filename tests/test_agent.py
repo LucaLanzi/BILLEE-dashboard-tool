@@ -255,9 +255,11 @@ class TestCommanderBuild(unittest.TestCase):
         c.rc_setup({"cmd": "select", "joint": "end_effector"})
         c.rc_setup({"cmd": "set_range", "min": "-5", "max": 7})
         c.rc_setup({"cmd": "save", "joint": "end_effector"})
+        c.rc_setup({"cmd": "set_duty", "joint": "joint_arm_4", "value": "0.25"})
         self.assertEqual(sent, [{"cmd": "select", "joint": "end_effector"},
                                 {"cmd": "set_range", "min": -5, "max": 7},
-                                {"cmd": "save", "joint": "end_effector"}])
+                                {"cmd": "save", "joint": "end_effector"},
+                                {"cmd": "set_duty", "joint": "joint_arm_4", "value": 0.25}])
         for bad in ({"cmd": "rm"}, {"cmd": "set_range", "min": "x", "max": 1}):
             with self.assertRaises(commander.ClientError):
                 c.rc_setup(bad)

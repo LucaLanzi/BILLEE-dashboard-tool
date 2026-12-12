@@ -903,6 +903,13 @@ function rcBuild(box) {
       h("label", { class: "muted" }, "Motor ",
         h("select", { id: "rcSel", onchange: (e) => rcSelect(e.target.value) })),
       h("span", { class: "rc-live", id: "rcLive" })),
+    h("div", { class: "rc-row" },
+      h("label", { class: "muted", for: "rcDuty" }, "Jog limit"),
+      h("input", { type: "range", id: "rcDuty", class: "rc-duty", min: "0", max: "10", step: "1",
+        oninput: (e) => { e.target.dataset.t = Date.now(); $("#rcDutyVal").textContent = `${e.target.value} %`; },
+        onchange: (e) => { e.target.dataset.t = Date.now(); rcCmd({ cmd: "set_duty", joint: RCS.selected, value: e.target.value / 100 }); } }),
+      h("b", { id: "rcDutyVal", class: "rc-duty-val" }),
+      h("span", { class: "muted", id: "rcDutyCap" })),
     h("div", { class: "rc-track", id: "rcTrack" }),
     h("div", { class: "rc-row", id: "rcRange" }),
     h("div", { class: "btn-row" },
@@ -918,7 +925,7 @@ function rcBuild(box) {
       h("button", { class: "small ghost", onclick: () => { $("#rcMin").dataset.edited = $("#rcMax").dataset.edited = ""; rcCmd({ cmd: "revert" }); } }, "Revert"),
       h("button", { class: "small warn", id: "rcSave", onclick: rcSave }, "Save to EEPROM")),
     h("div", { class: "rc-msg", id: "rcMsg" }),
-    h("span", { class: "muted arm-hint", text: "LT + left stick: jog the selected motor (at most 10 % PWM) · X / B: next / previous motor (LT released)" }));
+    h("span", { class: "muted arm-hint", text: "LT + left stick: jog the selected motor (full stick = the jog limit) · X / B: next / previous motor (LT released)" }));
   box.dataset.built = "1";
 }
 function renderRc() {
@@ -945,6 +952,15 @@ function renderRc() {
   }
   if (document.activeElement !== sel) sel.value = RCS.selected || "";
   sel.disabled = !!(busy || jog);
+  const slider = $("#rcDuty");
+  const cap = Math.round((m.duty_cap ?? 0.1) * 100), lim = Math.round((m.duty_limit ?? 0.1) * 100);
+  slider.max = String(cap);
+  slider.disabled = !!busy || !m.joint;
+  if (Date.now() - (+slider.dataset.t || 0) > 1500) {  // not while it's being dragged
+    slider.value = String(lim);
+    $("#rcDutyVal").textContent = `${lim} %`;
+  }
+  $("#rcDutyCap").textContent = `of full PWM (0 – ${cap} % for ${m.label || "this motor"})`;
   const bat = m.address != null && RCS.battery ? RCS.battery[String(m.address)] : null;
   $("#rcLive").replaceChildren(
     h("span", {}, "count ", h("b", { text: m.count != null ? String(m.count) : "?" })),

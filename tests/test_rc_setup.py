@@ -157,6 +157,24 @@ class TestJog(unittest.TestCase):
         s.tick()
         self.assertEqual(u129.duty[0], int(round(-0.05 * 32767)))
 
+    def test_jog_limit_slider_caps_per_motor(self):
+        s, u128, u129, _, _ = make()
+        s.command({"cmd": "set_duty", "value": 0.25})                # axis 4: up to 30 %
+        pad(s, ly=1.0, lt=True)
+        s.tick()
+        self.assertEqual(u129.duty[0], int(round(0.25 * 32767)))
+        s.command({"cmd": "set_duty", "value": 0.9})
+        self.assertEqual(s.duty_limit["joint_arm_4"], 0.30)
+        pad(s)
+        s.command({"cmd": "select", "joint": "end_effector"})
+        self.assertEqual(s.duty_limit["end_effector"], 0.10)          # each motor its own
+        s.command({"cmd": "set_duty", "value": 0.3})
+        self.assertEqual(s.duty_limit["end_effector"], 0.10)          # gripper: 10 % at most
+        s.command({"cmd": "set_duty", "joint": "joint_arm_5", "value": 0.2})
+        self.assertIn("isn't the selected motor", s.err)
+        st = {x["joint"]: x for x in s.state()["motors"]}
+        self.assertEqual((st["joint_arm_4"]["duty_cap"], st["joint_arm_4"]["duty_limit"]), (0.30, 0.30))
+
     def test_no_lt_no_motion(self):
         s, _, u129, _, _ = make()
         pad(s, ly=1.0, lt=False)
