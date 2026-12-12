@@ -142,7 +142,7 @@ ARM_SELECTED_RE = re.compile(r"selected \[(\d+|S)/(\d+)\] (\S+) \((\w+)\) pos (\
 ARM_JOGGING_RE = re.compile(r"jogging (\S+) from (\S+) rad")
 ARM_STOPPED_RE = re.compile(r"(\S+) stopped at (\S+) rad")
 ARM_SOLENOID_RE = re.compile(r"solenoid (ON|off)")
-ARM_SYNC_RE = re.compile(r"\bsync (ON|off)\b")
+ARM_SYNC_RE = re.compile(r"\bsync (ON|off)\b(?: (pitch|roll))?")
 
 
 def arm_teleop_update(arm, text):
@@ -152,13 +152,14 @@ def arm_teleop_update(arm, text):
     text = ANSI_RE.sub("", text)
     m = ARM_SELECTED_RE.search(text)
     if m:
-        sync = m.group(1) == "S"  # A: axes 4 + 5 synced, "joint_arm_4+joint_arm_5 (sync)"
+        # A: axes 4 + 5 together, "[S/6] joint_arm_4+joint_arm_5 (pitch)" or "(roll)"
+        sync = m.group(4) if m.group(1) == "S" else False
         arm.update(index=None if sync else int(m.group(1)), count=int(m.group(2)),
                    joint=m.group(3), driver=m.group(4), pos=m.group(5), jogging=False, sync=sync)
         return True
     m = ARM_SYNC_RE.search(text)
     if m:
-        arm["sync"] = m.group(1) == "ON"
+        arm["sync"] = (m.group(2) or "sync") if m.group(1) == "ON" else False
         return True
     m = ARM_JOGGING_RE.search(text)
     if m:

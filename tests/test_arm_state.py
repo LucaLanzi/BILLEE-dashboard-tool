@@ -26,16 +26,19 @@ class TestArmState(unittest.TestCase):
         arm_teleop_update(arm, PFX + "selected [1/6] joint_arm_1 (pxx) pos ? rad, limits [-6.28, 6.28]")
         self.assertEqual((arm["joint"], arm["pos"]), ("joint_arm_1", "?"))
 
-    def test_sync_mode(self):
+    def test_sync_modes(self):
         arm = {}
-        arm_teleop_update(arm, PFX + "sync ON: joint_arm_4 + joint_arm_5 move together (joint_arm_5 reversed); A: back to one joint")
-        self.assertTrue(arm["sync"])
-        arm_teleop_update(arm, PFX + "selected [S/6] joint_arm_4+joint_arm_5 (sync) pos +0.000/+0.000 rad, synced: joint_arm_4 x+1, joint_arm_5 x-1")
-        self.assertEqual((arm["joint"], arm["driver"], arm["pos"], arm["sync"], arm["index"]),
-                         ("joint_arm_4+joint_arm_5", "sync", "+0.000/+0.000", True, None))
+        arm_teleop_update(arm, PFX + "sync ON pitch: joint_arm_4 + joint_arm_5 move together, same direction: the end joint goes up / down; A: roll")
+        self.assertEqual(arm["sync"], "pitch")
+        arm_teleop_update(arm, PFX + "selected [S/6] joint_arm_4+joint_arm_5 (pitch) pos +0.000/+0.000 rad, synced: joint_arm_4 x+1, joint_arm_5 x+1")
+        self.assertEqual((arm["joint"], arm["sync"], arm["pos"], arm["index"]),
+                         ("joint_arm_4+joint_arm_5", "pitch", "+0.000/+0.000", None))
         arm_teleop_update(arm, PFX + "jogging joint_arm_4+joint_arm_5 from +0.000/+0.000 rad")
         self.assertTrue(arm["jogging"])
+        arm_teleop_update(arm, PFX + "selected [S/6] joint_arm_4+joint_arm_5 (roll) pos +1.000/+1.000 rad, synced: joint_arm_4 x+1, joint_arm_5 x-1")
+        self.assertEqual(arm["sync"], "roll")
         arm_teleop_update(arm, PFX + "sync off")
+        self.assertFalse(arm["sync"])
         arm_teleop_update(arm, PFX + "selected [1/6] joint_arm_1 (pxx) pos +0.000 rad, limits [-6.28, 6.28]")
         self.assertEqual((arm["sync"], arm["index"]), (False, 1))
 
