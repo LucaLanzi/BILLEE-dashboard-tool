@@ -47,7 +47,34 @@ API = 1  # bump on an incompatible API change
 STATE_DIR = os.path.expanduser(os.environ.get("BILLEE_DASH_STATE", "~/.billee-dash"))
 PIDFILE_DIR_IN_CONTAINER = "/tmp/billee-dash"
 STOP_ESCALATE_S = (10.0, 15.0)  # SIGINT, then SIGTERM after 10 s, SIGKILL after 15 s
+# When a command exits (stopped, done or crashed), whatever it started that is still in its
+# process group is swept: SIGINT, SIGTERM, SIGKILL, SWEEP_STEP_S apart. Without it, a node whose
+# `ros2 launch` died first (a crash, or killed while slow to shut down) runs on with no parent:
+# a second RealSense driver and set of camera encoders behind the next run's back.
+SWEEP_STEP_S = 10
+# The same, in the container's wrapper shell: $1 is the process group, {ticks} 0.2 s steps.
+SWEEP_SH = (
+    'sweep() {{ for s in INT TERM KILL; do kill -0 -- -"$1" 2>/dev/null || return 0; '
+    'echo "[agent] left running after the command exited, sending SIG$s:" '
+    '$(ps -eo pgid=,comm= 2>/dev/null | awk -v g="$1" \'$1 == g {{print $2}}\' | sort | uniq -c '
+    '| xargs); '
+    'kill -$s -- -"$1" 2>/dev/null; '
+    'for i in $(seq {ticks}); do kill -0 -- -"$1" 2>/dev/null || return 0; '
+    'sleep 0.2; done; done; }}; '
+)
 ANSI_CR = re.compile(r"\r(?!\n)")
+
+
+def container_wrapper(proc_id, step_s=None):
+    """The shell `docker exec` runs a container command ($BILLEE_CMD) in. The command gets its
+    own process group (set -m), named by a pidfile: a stop signals the whole group, and once the
+    command exits the group is swept, so nothing it started outlives it. The pidfile stays
+    until the sweep is done."""
+    pidfile = f"{PIDFILE_DIR_IN_CONTAINER}/{proc_id}.pid"
+    sweep = SWEEP_SH.format(ticks=round((step_s or SWEEP_STEP_S) * 5))
+    return (f"mkdir -p {PIDFILE_DIR_IN_CONTAINER}; {sweep}set -m; "
+            f'bash -c "$BILLEE_CMD" & child=$!; set +m; echo $child > {pidfile}; '
+            f'wait $child; rc=$?; sweep "$child"; rm -f {pidfile}; exit $rc')
 
 
 def file_version():
@@ -267,12 +294,7 @@ class Agent:
                 return self._failed(proc, f"{dc.key} container is not running ({info.get('state')})")
             proc.container_id = info["id"]
             script = cmd if isinstance(cmd, str) else " ".join(shlex.quote(a) for a in cmd)
-            wrapper = (
-                f"mkdir -p {PIDFILE_DIR_IN_CONTAINER}; set -m; "
-                f'bash -c "$BILLEE_CMD" & child=$!; set +m; '
-                f"echo $child > {PIDFILE_DIR_IN_CONTAINER}/{proc_id}.pid; "
-                f"wait $child; rc=$?; rm -f {PIDFILE_DIR_IN_CONTAINER}/{proc_id}.pid; exit $rc"
-            )
+            wrapper = container_wrapper(proc_id)
             argv = ["docker", "exec", "-u", dc.user]
             workdir = spec.get("cwd") or dc.workspace(info)
             if workdir:
@@ -325,9 +347,39 @@ class Agent:
         self.log(f"[{proc.label}] {proc.state} (exit {rc})", proc.id)
 
     def _watch(self, proc):
-        _pump(proc.popen.stdout, self.hub, proc.id)
+        # Leftovers in the group keep stdout open, so the pump only ends after the sweep.
+        pump = threading.Thread(target=_pump, args=(proc.popen.stdout, self.hub, proc.id),
+                                daemon=True)
+        pump.start()
         rc = proc.popen.wait()
+        if proc.kind == "host":  # a container command's wrapper sweeps its own group
+            self._sweep_group(proc)
+        pump.join(timeout=5)
         self._finish(proc, rc)
+
+    def _sweep_group(self, proc):
+        """SIGINT, SIGTERM, SIGKILL to what a host command left in its process group."""
+        pgid = proc.popen.pid  # start_new_session: the command leads its own group
+
+        def alive():
+            try:
+                os.killpg(pgid, 0)
+                return True
+            except (ProcessLookupError, PermissionError):
+                return False
+
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGKILL):
+            if not alive():
+                return
+            self.log(f"[{proc.label}] left running after the command exited, sending "
+                     f"{signal.Signals(sig).name}", proc.id)
+            try:
+                os.killpg(pgid, sig)
+            except ProcessLookupError:
+                return
+            deadline = time.monotonic() + SWEEP_STEP_S
+            while alive() and time.monotonic() < deadline:
+                time.sleep(0.2)
 
     # ---- stopping
     def stop(self, proc_id=None, tag=None):

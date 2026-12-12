@@ -402,7 +402,12 @@ Options: `make start ARGS="--help"`, e.g. `make start ARGS="--no-browser --port 
   - A restarted dashboard picks up the mode still running on the rover.
 - **Stop is Ctrl-C.** Each process runs in its own process group. Stop sends SIGINT to the whole
   group (so `ros2 launch` shuts its nodes down cleanly), then SIGTERM after 10 s and SIGKILL after
-  15 s.
+  15 s. **Nothing outlives its command:** whenever a command ends (stopped, finished or crashed),
+  whatever is still in its group gets SIGINT, SIGTERM, SIGKILL, 10 s apart, and the process
+  shows *stopping* until then (output: `[agent] left running after the command exited, sending
+  SIGINT: 1 realsense2_camera_node ...`). Before this, a `ros2 launch` that died first left its
+  nodes running with no parent: a second RealSense driver and set of camera encoders under the
+  next run, which took every NVENC channel.
 - **Standard library only.** Python 3.8+, `ssh` and `docker`; no pip packages and no web CDNs, so
   it works offline in the field.
 

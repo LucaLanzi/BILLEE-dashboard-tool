@@ -1,12 +1,14 @@
 """Agent: processes, Ctrl-C to the whole group, output buffer, JSONC, HTTP auth."""
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["BILLEE_DASH_STATE"] = tempfile.mkdtemp()
@@ -21,6 +23,20 @@ def wait_state(a, pid, states, timeout=10):
             return p
         time.sleep(0.05)
     raise AssertionError(f"{pid} never reached {states}: {p}")
+
+
+def pid_alive(pid, wait=3.0):
+    """pid still runs (a zombie, killed and waiting to be reaped, doesn't count)."""
+    end = time.time() + wait
+    while time.time() < end:
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                if f.read().rsplit(")", 1)[1].split()[0] == "Z":
+                    return False
+        except FileNotFoundError:
+            return False
+        time.sleep(0.1)
+    return True
 
 
 def text(a, pid):
@@ -49,6 +65,33 @@ class TestAgent(unittest.TestCase):
             time.sleep(0.2)
             self.assertTrue(os.path.exists(marker))
             self.assertEqual(p["state"], "stopped")
+
+    def test_leftovers_are_swept_when_the_command_exits(self):
+        # Like a node whose `ros2 launch` died first: still in the group, ignoring SIGINT.
+        a = agent.Agent()
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(agent, "SWEEP_STEP_S", 1):
+            pidf = os.path.join(d, "left.pid")
+            a.start({"id": "t5", "label": "orphan",
+                     "cmd": f"bash -c 'trap \"\" INT; exec sleep 300' & echo $! > {pidf}; exit 0"})
+            p = wait_state(a, "t5", {"exited"}, timeout=15)
+            self.assertEqual(p["rc"], 0)
+            self.assertFalse(pid_alive(int(open(pidf).read())))
+            self.assertTrue(any("left running" in t for t in text(a, "t5")))
+
+    def test_container_wrapper_sweeps_its_group(self):
+        # The `docker exec` wrapper, run here with plain bash.
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(agent, "PIDFILE_DIR_IN_CONTAINER", d):
+            pidf = os.path.join(d, "left.pid")
+            cmd = f"bash -c 'trap \"\" INT; exec sleep 300' & echo $! > {pidf}; exit 3"
+            out = subprocess.run(["bash", "-c", agent.container_wrapper("w1", step_s=1)],
+                                 env=dict(os.environ, BILLEE_CMD=cmd), capture_output=True,
+                                 text=True, timeout=20)
+            self.assertEqual(out.returncode, 3)  # the command's exit code, not the sweep's
+            self.assertFalse(pid_alive(int(open(pidf).read())))
+            self.assertIn("sending SIGINT", out.stdout)
+            self.assertIn("sending SIGTERM", out.stdout)
+            self.assertFalse(os.path.exists(os.path.join(d, "w1.pid")))
 
     def test_id_reuse_and_conflict(self):
         a = agent.Agent()
