@@ -310,7 +310,8 @@ function optRow(key, mode) {
   const row = h("div", { class: "opt", "data-key": key, title: spec.help || "" },
     h("div", { class: "lbl" }, spec.label,
       h("span", { class: `side-tag ${spec.side}`, text: spec.side === "both" ? "both" : spec.side })),
-    h("div", {}, control(key, mode)));
+    h("div", {}, control(key, mode),
+      spec.note ? h("div", { class: "opt-note", text: spec.note }) : null));
   const t = $(".toggle input", row);
   if (t) t.addEventListener("change", () => ($(".toggle span", row).textContent = t.checked ? "on" : "off"));
   return row;

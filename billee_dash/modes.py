@@ -152,14 +152,20 @@ OPTIONS = {
     "keyboard_ids": {
         "label": "Keyboard marker ids", "side": "rover", "type": "text", "default": "",
         "pattern": r"(?:\d{1,2}(?:[\s,]+\d{1,2}){3})?",
-        "placeholder": "10 11 12 13",
+        "placeholder": "2 1 3 4",
+        # shown under the field: the default's corners at a glance
+        "note": "order: bottom-left, top-left, bottom-right, top-right\n"
+                "default 2 1 3 4 = top-left 1 · top-right 4 · bottom-left 2 · bottom-right 3",
         "help": ("The ids of the four ArUco markers on the keyboard's corners, in this order: "
                  "bottom left, top left, bottom right, top right (the keyboard is mounted "
-                 "upright; bottom = the space bar's side). URC doesn't publish them in "
-                 "advance: read them off the markers on the day (the ArUco overlay in Foxglove "
-                 "shows each marker's id).\n\n"
-                 "Empty (default) = the rover's keyboard_layout.yaml: 10 11 12 13. "
-                 "rover.launch.py keyboard_ids:=."),
+                 "upright; bottom = the space bar's side, top = the F keys). URC doesn't "
+                 "publish them in advance: read them off the markers on the day (the ArUco "
+                 "overlay in Foxglove shows each marker's id).\n\n"
+                 "Empty (default) = 2 1 3 4, our keyboard (the rover's keyboard_layout.yaml):\n"
+                 "    top left 1      top right 4\n"
+                 "    bottom left 2   bottom right 3\n"
+                 "Wrong order = the keyboard is fitted rotated or mirrored and every key is "
+                 "off. rover.launch.py keyboard_ids:=."),
     },
     "aruco_sizes": {
         "label": "ArUco marker sizes (mm)", "side": "rover", "type": "text", "default": "",
@@ -541,7 +547,7 @@ def parse_keyboard_ids(text):
     try:
         ids = [int(t) for t in tokens]
     except ValueError:
-        raise OptionError(f"{label}: '{text}' is not four ids, e.g. 10 11 12 13")
+        raise OptionError(f"{label}: '{text}' is not four ids, e.g. 2 1 3 4")
     if len(ids) != 4:
         raise OptionError(f"{label}: {len(ids)} ids; give all four (bottom left, top left, "
                           "bottom right, top right)")

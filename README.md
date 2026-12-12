@@ -138,7 +138,9 @@ place it (~0.5 m away at 640×480); closer in, it keeps that pose.
 
 - **Keyboard marker ids** (on the Teleop · Arm card): the four ids read off the keyboard's markers
   on the day, bottom left, top left, bottom right, top right (`keyboard_ids:=3,7,21,40`). Empty =
-  the rover's `keyboard_layout.yaml` (10 11 12 13). Only passed with ArUco + keyboard detection.
+  the rover's `keyboard_layout.yaml`: **2 1 3 4**, our keyboard (top left 1, top right 4, bottom
+  left 2, bottom right 3). The field's help shows the corners. A wrong order fits the keyboard
+  rotated or mirrored. Only passed with ArUco + keyboard detection.
 - **ArUco dictionary** (Advanced): 4x4_50 (default, URC) or 5x5_50 for older test prints
   (`aruco_dictionary:=DICT_5X5_50`).
 

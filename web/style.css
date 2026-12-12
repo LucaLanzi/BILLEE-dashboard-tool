@@ -194,6 +194,7 @@ h3 { font-size: 13px; margin: 0 0 12px; color: var(--muted); font-weight: 600; l
 .opts { display: grid; gap: 16px; margin-top: 22px; }
 .opt { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; align-items: center; }
 .opt > .lbl { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.opt-note { color: var(--dim); font: 11px var(--mono); margin-top: 4px; white-space: pre-line; }
 .side-tag { font: 600 9.5px var(--mono); padding: 1px 5px; border-radius: 3px; letter-spacing: .05em; }
 .side-tag.rover { color: var(--accent); background: rgba(242, 179, 61, .1); }
 .side-tag.ground { color: var(--blue); background: rgba(90, 169, 255, .1); }
