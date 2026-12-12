@@ -854,14 +854,18 @@ function renderArm() {
   if (box.hidden) return;
   const state = a.locked ? ["drive mode (RT): arm locked", "warn"]
     : a.jogging ? ["jogging", "ok"] : ["holding", ""];
+  const sync = !!a.sync;
+  box.classList.toggle("arm-sync", sync);
   box.replaceChildren(
     h("span", { class: "muted", text: "Arm" }),
-    h("b", { text: a.joint }),
-    a.count ? h("span", { class: "muted", text: `${a.index}/${a.count} · ${a.driver}` }) : null,
+    sync ? h("span", { class: "sync-tag", text: "SYNC 4 + 5" }) : null,
+    h("b", { text: sync ? a.joint.replace(/\+/g, " + ") : a.joint }),
+    sync ? h("span", { class: "muted", text: "together, axis 5 reversed: the end joint pitches · A: back to one joint" })
+      : a.count ? h("span", { class: "muted", text: `${a.index}/${a.count} · ${a.driver}` }) : null,
     h("span", { class: "arm-pos", text: a.pos && a.pos !== "?" ? `${a.pos} rad` : "no position yet" }),
     h("span", { class: "lb" + (state[1] === "ok" ? " on" : ""), text: state[0] }),
     a.solenoid !== undefined ? h("span", { class: "lb" + (a.solenoid ? " on" : ""), text: a.solenoid ? "solenoid ON" : "solenoid off" }) : null,
-    h("span", { class: "muted arm-hint", text: "X / B: next / previous joint · LT + stick: jog · LT + Y: solenoid" }));
+    h("span", { class: "muted arm-hint", text: "X / B: next / previous joint · A: sync axes 4 + 5 · LT + stick: jog · LT + Y: solenoid" }));
 }
 
 // Arm · RoboClaw setup: one motor at a time. State from roboclaw_setup.py (GET /api/rcsetup, 4 Hz

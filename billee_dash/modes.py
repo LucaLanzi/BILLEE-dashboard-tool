@@ -326,7 +326,7 @@ OPTIONS = {
         "default": True,
         "help": "ros2 launch arm_bringup arm_teleop.launch.py joy:=false on the rover, next to "
                 "the arm driver, reading the same gamepad (/joy from wherever Gamepad on puts "
-                "it). Hold LT to jog, X / B for the next / previous joint, LT + Y for the solenoid.",
+                "it). Hold LT to jog, X / B for the next / previous joint, A to sync axes 4 + 5 (one reversed), LT + Y for the solenoid.",
     },
     # Ground-station sim
     "gui": {

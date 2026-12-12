@@ -138,10 +138,11 @@ def tcp_open(url, timeout=0.6):
 
 # --------------------------------------------------------------------------- arm teleop state
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-ARM_SELECTED_RE = re.compile(r"selected \[(\d+)/(\d+)\] (\S+) \((\w+)\) pos (\S+) rad")
+ARM_SELECTED_RE = re.compile(r"selected \[(\d+|S)/(\d+)\] (\S+) \((\w+)\) pos (\S+) rad")
 ARM_JOGGING_RE = re.compile(r"jogging (\S+) from (\S+) rad")
 ARM_STOPPED_RE = re.compile(r"(\S+) stopped at (\S+) rad")
 ARM_SOLENOID_RE = re.compile(r"solenoid (ON|off)")
+ARM_SYNC_RE = re.compile(r"\bsync (ON|off)\b")
 
 
 def arm_teleop_update(arm, text):
@@ -151,8 +152,13 @@ def arm_teleop_update(arm, text):
     text = ANSI_RE.sub("", text)
     m = ARM_SELECTED_RE.search(text)
     if m:
-        arm.update(index=int(m.group(1)), count=int(m.group(2)), joint=m.group(3),
-                   driver=m.group(4), pos=m.group(5), jogging=False)
+        sync = m.group(1) == "S"  # A: axes 4 + 5 synced, "joint_arm_4+joint_arm_5 (sync)"
+        arm.update(index=None if sync else int(m.group(1)), count=int(m.group(2)),
+                   joint=m.group(3), driver=m.group(4), pos=m.group(5), jogging=False, sync=sync)
+        return True
+    m = ARM_SYNC_RE.search(text)
+    if m:
+        arm["sync"] = m.group(1) == "ON"
         return True
     m = ARM_JOGGING_RE.search(text)
     if m:
