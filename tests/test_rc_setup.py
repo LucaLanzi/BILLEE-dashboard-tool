@@ -151,14 +151,16 @@ class TestJog(unittest.TestCase):
         s, u128, u129, clock, _ = make()
         pad(s, ly=1.0, lt=True)
         s.tick()
-        self.assertEqual(u129.duty, [int(round(0.10 * 32767)), 0])  # axis 4 = 129 M1
+        self.assertEqual(u129.duty, [int(round(0.30 * 32767)), 0])  # axis 4 = 129 M1
         self.assertEqual(u128.duty, [0, 0])
         pad(s, ly=-0.5, lt=True)
         s.tick()
-        self.assertEqual(u129.duty[0], int(round(-0.05 * 32767)))
+        self.assertEqual(u129.duty[0], int(round(-0.15 * 32767)))
 
     def test_jog_limit_slider_caps_per_motor(self):
         s, u128, u129, _, _ = make()
+        self.assertEqual(s.duty_limit, {"joint_arm_4": 0.30, "joint_arm_5": 0.30,
+                                        "end_effector": 0.10})  # each starts at its top
         s.command({"cmd": "set_duty", "value": 0.25})                # axis 4: up to 30 %
         pad(s, ly=1.0, lt=True)
         s.tick()
@@ -335,7 +337,7 @@ class TestServe(unittest.TestCase):
         for _ in range(4):
             c.sendall(line.encode())
             time.sleep(0.06)
-        self.assertEqual(u129.duty[0], int(round(0.10 * 32767)))
+        self.assertEqual(u129.duty[0], int(round(0.30 * 32767)))
         c.close()  # dropped link: the stale timeout / pad reset stops it
         time.sleep(rs.STALE_S + 0.2)
         self.assertEqual(u129.duty[0], 0)

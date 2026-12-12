@@ -109,8 +109,8 @@ the gripper); the solenoid isn't one.
   *RoboClaw setup* pill); it turns orange while jogging. Pick another with the dropdown or the
   gamepad's **X / B** (LT released). Switching stops every channel and drops unsaved edits.
 - **Jog:** hold **LT** and push the **left stick**: duty on the selected channel only, with no
-  position limits. Full stick = the **Jog limit** slider: each motor starts at 10 % of full PWM;
-  axes 4 and 5 go up to 30 %, the gripper stays at most 10 %. Release LT, or lose the gamepad
+  position limits. Full stick = the **Jog limit** slider: axes 4 and 5 up to 30 % of full PWM,
+  the gripper up to 10 %; each starts at its top and the slider lowers it. Release LT, or lose the gamepad
   stream for 0.3 s, and it is 0.
 - **Zero here:** sets the encoder count to 0 where the motor is. It isn't saved: a quadrature
   count is 0 at every power-up anyway, so 0 is "where the arm was at power-up". Power the arm on
