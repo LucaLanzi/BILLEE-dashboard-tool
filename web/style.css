@@ -188,6 +188,33 @@ h3 { font-size: 13px; margin: 0 0 12px; color: var(--muted); font-weight: 600; l
 .arm-sel b { font: 600 14px var(--mono); }
 .arm-sel .arm-pos { font: 500 12.5px var(--mono); font-variant-numeric: tabular-nums; }
 .arm-sel .arm-hint { margin-left: auto; font-size: 12px; }
+/* Arm · RoboClaw setup */
+.rc-setup { flex-direction: column; align-items: stretch; }
+.rc-banner {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px;
+  border-radius: 8px; border: 2px solid var(--ok); background: rgba(63, 209, 139, .08);
+  font: 600 15px var(--mono);
+}
+.rc-banner b { font-size: 20px; color: var(--ok); }
+.rc-banner.jog { border-color: var(--accent); background: rgba(242, 179, 61, .14); animation: pulse 0.8s infinite alternate; }
+.rc-banner.jog b { color: var(--accent); }
+.rc-banner.busy { border-color: var(--off); background: var(--panel); color: var(--muted); }
+.rc-banner.busy b { color: var(--muted); }
+.rc-state { font-size: 12px; color: var(--muted); }
+.rc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 13px; }
+.rc-live { display: inline-flex; gap: 14px; font: 500 13px var(--mono); font-variant-numeric: tabular-nums; }
+.rc-live b { font-size: 16px; }
+.rc-track { position: relative; height: 14px; border-radius: 4px; background: var(--line); }
+.rc-track i { position: absolute; top: 0; bottom: 0; }
+.rc-track .rc-win { background: rgba(63, 209, 139, .3); }
+.rc-track .rc-zero { width: 2px; background: var(--blue); }
+.rc-track .rc-mark { width: 4px; margin-left: -2px; background: var(--text); }
+.rc-track .rc-mark.out { background: var(--bad); }
+.rc-num { width: 90px; padding: 3px 6px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 6px; font-family: var(--mono); }
+.rc-pending { color: var(--accent); }
+.rc-ok { color: var(--ok); }
+.rc-bad { color: var(--bad); }
+.rc-msg { font: 12.5px var(--mono); color: var(--muted); min-height: 1em; }
 .job-msg { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 .job-msg.bad { color: var(--bad); }
 

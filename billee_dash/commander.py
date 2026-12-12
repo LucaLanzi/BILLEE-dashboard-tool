@@ -6,7 +6,9 @@ rover's, over SSH (rover_link.py). The page talks only to this server:
     GET  /api/catalog            modes, options, links, CAN nodes
     GET  /api/state              links, containers, processes, the running mode
     GET  /api/logs?since=&wait=  output of every process on both machines (long poll)
+    GET  /api/rcsetup            Arm · RoboClaw setup: the selected motor, counts, bounds
     POST /api/mode/preview|start|stop
+    POST /api/rcsetup            Arm · RoboClaw setup: select / zero / set_min / set_max / save ...
     POST /api/can                CAN tools on the rover host
     POST /api/container          start / rebuild a dev container, or Ctrl-C everything in it
     POST /api/build              pixi run build in one or both dev containers (preview: the commands)
@@ -170,6 +172,23 @@ def arm_teleop_update(arm, text):
     return False
 
 
+RC_SETUP_PREFIX = "rc_setup "
+
+
+def rc_setup_update(rc, text):
+    """roboclaw_setup.py prints its whole state as `rc_setup {json}`: keep the newest."""
+    text = ANSI_RE.sub("", text).strip()
+    if not text.startswith(RC_SETUP_PREFIX):
+        return False
+    try:
+        state = json.loads(text[len(RC_SETUP_PREFIX):])
+    except ValueError:
+        return False
+    rc.clear()
+    rc.update(state, t=time.time())
+    return True
+
+
 # --------------------------------------------------------------------------- combined output
 class Output:
     """Every line from both machines plus the dashboard's own, in one sequence."""
@@ -179,9 +198,12 @@ class Output:
         self.seq = 0
         self.cond = threading.Condition()
         self.arm = {}  # Teleop · Arm: what the gamepad has selected (arm_teleop_update)
+        self.rcsetup = {}  # Arm · RoboClaw setup: roboclaw_setup.py's last state line
 
     def add(self, side, proc, text, stream="out", ts=None):
         with self.cond:
+            if proc == "mode-rc-setup" and rc_setup_update(self.rcsetup, text):
+                return  # 5 state lines a second: kept as state, not in the output
             self.seq += 1
             self.lines.append([self.seq, ts or round(time.time(), 3), side, proc, stream, text])
             if proc == "mode-arm-jog":
@@ -216,10 +238,15 @@ class JoyLink:
         self.lock = threading.Lock()
 
     def send(self, axes, buttons):
+        self.send_obj({"axes": axes, "buttons": buttons})
+
+    def send_obj(self, obj):
+        """One JSON line to whatever listens on the relay port: joy_relay, or in Arm · RoboClaw
+        setup roboclaw_setup.py (gamepad lines and its commands share the stream)."""
         port = self.rover_link.joy_port
         if not port:
             raise ClientError("rover link is down")
-        line = (json.dumps({"axes": axes, "buttons": buttons}) + "\n").encode()
+        line = (json.dumps(obj) + "\n").encode()
         with self.lock:
             if self.sock is not None and self.addr != port:
                 self.close()
@@ -465,6 +492,31 @@ class Commander:
         self.joy.send(axes, buttons)
         return {"ok": True}
 
+    RC_SETUP_CMDS = ("select", "next", "prev", "zero", "set_min", "set_max", "set_range",
+                     "revert", "save")
+
+    def rc_setup(self, body):
+        """POST /api/rcsetup: a command for roboclaw_setup.py (Arm · RoboClaw setup)."""
+        job = self.job
+        if not job or job["mode"] != "arm-setup" or job["state"] not in ("running", "degraded"):
+            raise ClientError("Arm · RoboClaw setup isn't running")
+        cmd = body.get("cmd")
+        if cmd not in self.RC_SETUP_CMDS:
+            raise ClientError(f"unknown RoboClaw setup command {cmd!r}")
+        msg = {"cmd": cmd}
+        if cmd in ("select", "save") and body.get("joint"):
+            msg["joint"] = str(body["joint"])
+        if cmd == "set_range":
+            try:
+                msg["min"], msg["max"] = int(body["min"]), int(body["max"])
+            except (KeyError, TypeError, ValueError):
+                raise ClientError("set_range needs whole numbers min and max")
+        self.joy.send_obj(msg)
+        return {"ok": True}
+
+    def rc_setup_state(self):
+        return dict(self.out.rcsetup)
+
     def build(self, body):
         """POST /api/build: `pixi run build` in the rover's and/or the ground's dev container,
         starting the container first if needed. preview: only return the commands."""
@@ -568,6 +620,7 @@ class Commander:
     def start_mode(self, mode_id, options):
         plan = modes.build(mode_id, options, self.cfg, ground=self.ground_enabled)
         self.out.arm.clear()  # a new run: nothing selected until its teleop says so
+        self.out.rcsetup.clear()
         with self.job_lock:
             if self.job and self.job["state"] in ("starting", "running", "degraded", "stopping"):
                 raise ClientError(f"{self.job['title']} is {self.job['state']}: stop it first")
@@ -745,7 +798,8 @@ class Commander:
                         "message": "picked up after a dashboard restart", "steps": [],
                         "started": time.time(), "options": {}, "plan": None, "links": [],
                         "cancel": False, "procs": [(s, i) for s, i, _ in found],
-                        "gamepad": any(i == "mode-joy-relay" for _, i, _ in found)}
+                        "gamepad": any(i in ("mode-joy-relay", "mode-rc-setup")
+                                       for _, i, _ in found)}
         self.note(f"{mode['title']} is already running: picked it up")
 
     def _check_job(self):
@@ -828,6 +882,7 @@ class Commander:
             "links": self.cache.get("links", {}),
             "job": self.job_view(),
             "arm": dict(self.out.arm),
+            "rcsetup": dict(self.out.rcsetup),
             "updated": self.cache.get("updated"),
         }
 
@@ -905,6 +960,8 @@ def make_handler(cmd):
                     return self._send(200, cmd.catalog())
                 if url.path == "/api/state":
                     return self._send(200, cmd.state())
+                if url.path == "/api/rcsetup":
+                    return self._send(200, cmd.rc_setup_state())
                 if url.path == "/api/logs":
                     return self._send(200, cmd.out.since(int(q.get("since", 0)),
                                                          min(float(q.get("wait", 0)), 25.0)))
@@ -933,6 +990,8 @@ def make_handler(cmd):
                                                        ground=cmd.ground_enabled))
                 if path == "/api/joy":
                     return self._send(200, cmd.gamepad(body))
+                if path == "/api/rcsetup":
+                    return self._send(200, cmd.rc_setup(body))
                 if path == "/api/mode/start":
                     return self._send(200, cmd.start_mode(body["mode"], body.get("options")))
                 if path == "/api/mode/stop":

@@ -21,6 +21,16 @@ class TestModes(unittest.TestCase):
             for k in m.get("defaults", {}):
                 self.assertIn(k, m["options"], f"{m['id']}: default for missing option {k}")
 
+    def test_arm_setup_runs_on_the_rover_host_with_the_gamepad(self):
+        plan = modes.build("arm-setup", {})
+        (step,) = plan["rover"]
+        self.assertEqual((step["id"], step["where"], step["embed"]),
+                         ("mode-rc-setup", "host", "roboclaw_setup.py"))
+        self.assertEqual(step["cmd"], 'exec python3 -u -c "$BILLEE_RC_SETUP" 8771 '
+                                      "ros2_ws/src/arm_bringup/config/arm_axes.yaml")
+        self.assertTrue(plan["gamepad"])
+        self.assertEqual(plan["pre"] + plan["ground"], [])
+
     def test_teleop_drive_defaults(self):
         pre, rover, ground, links = cmds("teleop-drive")
         self.assertEqual(pre, ["tooling/can-up can2", "tooling/can-clear-faults --iface can2"])

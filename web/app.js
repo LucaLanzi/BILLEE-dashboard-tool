@@ -344,6 +344,7 @@ function renderPanel() {
     h("div", { class: "steps", id: "steps" }),
     h("div", { class: "pad", id: "padBox", hidden: true }),
     h("div", { class: "pad arm-sel", id: "armBox", hidden: true }),
+    h("div", { class: "pad rc-setup", id: "rcBox", hidden: true }),
     h("p", { class: "job-msg", id: "jobMsg" }),
     basic.length ? h("div", { class: "opts" }, basic.map((k) => optRow(k, mode))) : null,
     adv.length ? h("details", { class: "more", open: store.get("advOpen", false) },
@@ -483,6 +484,8 @@ function renderHeader() {
     pill("Science GDS", lk.scm_gds ? "ok" : "", CAT.links.scm_gds.url),
     pill("Foxglove bridge", lk.foxglove_ws ? "ok" : "", CAT.links.foxglove.ws),
     pill(PAD.name ? "Gamepad" : "No gamepad", PAD.name ? (PAD.sending ? "ok" : "") : "", PAD.name),
+    rcRunning() && RCS.selected ? pill(`RoboClaw setup: ${rcMotor().label || RCS.selected}`,
+      RCS.busy ? "busy" : RCS.jogging ? "warn" : "ok", RCS.busy || "selected motor") : null,
   ].filter(Boolean));
 }
 
@@ -840,7 +843,7 @@ function padTick() {
   }
   renderPad();
 }
-// Teleop · Arm: the joint the gamepad has selected (B / X cycle), from the teleop's own log lines.
+// Teleop · Arm: the joint the gamepad has selected (X / B cycle), from the teleop's own log lines.
 function renderArm() {
   const box = $("#armBox");
   if (!box) return;
@@ -858,7 +861,131 @@ function renderArm() {
     h("span", { class: "arm-pos", text: a.pos && a.pos !== "?" ? `${a.pos} rad` : "no position yet" }),
     h("span", { class: "lb" + (state[1] === "ok" ? " on" : ""), text: state[0] }),
     a.solenoid !== undefined ? h("span", { class: "lb" + (a.solenoid ? " on" : ""), text: a.solenoid ? "solenoid ON" : "solenoid off" }) : null,
-    h("span", { class: "muted arm-hint", text: "B / X: next / previous joint · LT + stick: jog · LT + A: solenoid" }));
+    h("span", { class: "muted arm-hint", text: "X / B: next / previous joint · LT + stick: jog · LT + Y: solenoid" }));
+}
+
+// Arm · RoboClaw setup: one motor at a time. State from roboclaw_setup.py (GET /api/rcsetup, 4 Hz
+// while the mode runs); commands go to it through POST /api/rcsetup. The selected motor shown is
+// the one the rover tool has selected, not this page's dropdown.
+let RCS = {};
+function rcRunning() {
+  const j = STATE && STATE.job;
+  return !!(j && j.mode === "arm-setup" && ["running", "degraded"].includes(j.state));
+}
+function rcMotor(joint) {
+  return (RCS.motors || []).find((m) => m.joint === (joint || RCS.selected)) || {};
+}
+async function rcCmd(body) {
+  try { await api("/api/rcsetup", body); }
+  catch (e) { toast(e.message, true); }
+  setTimeout(pollRc, 120);
+}
+async function rcSelect(joint) {
+  const cur = rcMotor();
+  if (cur.dirty && !await confirmBox(`${cur.label} has an unsaved range (${cur.pending_min} .. ${cur.pending_max}). Drop it and pick another motor?`, "Drop it")) {
+    renderRc(); return;
+  }
+  rcCmd({ cmd: "select", joint });
+}
+async function rcSave() {
+  const m = rcMotor();
+  if (!m.joint) return;
+  if (!await confirmBox(`Write ${m.label} (${m.joint}) range ${m.pending_min} .. ${m.pending_max} to RoboClaw ${m.address}'s EEPROM?\n\n`
+    + `The unit resets: both of its motors stop for a moment. Their encoder counts are read before and put back after.`, "Save to EEPROM")) return;
+  rcCmd({ cmd: "save", joint: m.joint });
+}
+function rcBuild(box) {
+  const num = (id) => h("input", { type: "number", step: "1", id, class: "rc-num",
+    oninput: (e) => (e.target.dataset.edited = "1") });
+  box.replaceChildren(
+    h("div", { class: "rc-banner", id: "rcBanner" }),
+    h("div", { class: "rc-row" },
+      h("label", { class: "muted" }, "Motor ",
+        h("select", { id: "rcSel", onchange: (e) => rcSelect(e.target.value) })),
+      h("span", { class: "rc-live", id: "rcLive" })),
+    h("div", { class: "rc-track", id: "rcTrack" }),
+    h("div", { class: "rc-row", id: "rcRange" }),
+    h("div", { class: "btn-row" },
+      h("button", { class: "small", onclick: () => rcCmd({ cmd: "zero" }), title: "Encoder count = 0 where the motor is now (its home). RAM only: a power cycle also makes it 0" }, "Zero here"),
+      h("button", { class: "small", onclick: () => rcCmd({ cmd: "set_min" }) }, "Set min here"),
+      h("button", { class: "small", onclick: () => rcCmd({ cmd: "set_max" }) }, "Set max here"),
+      h("span", { class: "muted" }, "min"), num("rcMin"), h("span", { class: "muted" }, "max"), num("rcMax"),
+      h("button", { class: "small ghost", onclick: () => {
+        const lo = $("#rcMin").value, hi = $("#rcMax").value;
+        $("#rcMin").dataset.edited = $("#rcMax").dataset.edited = "";
+        rcCmd({ cmd: "set_range", min: lo, max: hi });
+      } }, "Use these"),
+      h("button", { class: "small ghost", onclick: () => { $("#rcMin").dataset.edited = $("#rcMax").dataset.edited = ""; rcCmd({ cmd: "revert" }); } }, "Revert"),
+      h("button", { class: "small warn", id: "rcSave", onclick: rcSave }, "Save to EEPROM")),
+    h("div", { class: "rc-msg", id: "rcMsg" }),
+    h("span", { class: "muted arm-hint", text: "LT + left stick: jog the selected motor (at most 10 % PWM) · X / B: next / previous motor (LT released)" }));
+  box.dataset.built = "1";
+}
+function renderRc() {
+  const box = $("#rcBox");
+  if (!box) return;
+  box.hidden = !rcRunning();
+  if (box.hidden) { box.dataset.built = ""; return; }
+  if (!box.dataset.built) rcBuild(box);
+  const m = rcMotor();
+  const busy = RCS.busy, jog = RCS.jogging;
+  const banner = $("#rcBanner");
+  banner.className = "rc-banner" + (busy ? " busy" : jog ? " jog" : "");
+  banner.replaceChildren(!RCS.selected ? h("span", { text: "waiting for the RoboClaw setup tool…" }) :
+    h("span", {}, "SELECTED: ", h("b", { text: m.label || RCS.selected }),
+      ` — RoboClaw ${m.address} M${m.channel} (${m.joint})`,
+      m.connected === false ? " · NOT CONNECTED" : ""),
+    h("span", { class: "rc-state", text: busy ? busy + "…" : jog ? `JOGGING ${Math.round((RCS.duty || 0) * 100)} %` : "LT released" }));
+  const sel = $("#rcSel");
+  const motors = RCS.motors || [];
+  const key = motors.map((x) => x.joint).join(",");
+  if (sel.dataset.key !== key) {
+    sel.replaceChildren(...motors.map((x) => h("option", { value: x.joint, text: `${x.label} · RoboClaw ${x.address} M${x.channel}` })));
+    sel.dataset.key = key;
+  }
+  if (document.activeElement !== sel) sel.value = RCS.selected || "";
+  sel.disabled = !!(busy || jog);
+  const bat = m.address != null && RCS.battery ? RCS.battery[String(m.address)] : null;
+  $("#rcLive").replaceChildren(
+    h("span", {}, "count ", h("b", { text: m.count != null ? String(m.count) : "?" })),
+    h("span", { text: `PWM ${m.pwm != null ? Math.round(m.pwm * 100) : "?"} %` }),
+    h("span", { text: `${m.current != null ? m.current.toFixed(2) : "?"} A` }),
+    h("span", { class: bat != null && bat < 16 ? "rc-bad" : "", text: `battery ${bat != null ? bat.toFixed(1) : "?"} V` }));
+  const lo = m.dirty ? m.pending_min : m.saved_min, hi = m.dirty ? m.pending_max : m.saved_max;
+  const inside = m.count != null && lo != null && m.count >= lo && m.count <= hi;
+  // track: the range lo..hi with 20 % margin each side, the count as a marker
+  const track = $("#rcTrack");
+  if (lo != null && hi != null && hi > lo) {
+    const span = hi - lo, a = lo - 0.2 * span, b = hi + 0.2 * span;
+    const pct = (v) => `${Math.max(0, Math.min(100, ((v - a) / (b - a)) * 100))}%`;
+    track.replaceChildren(
+      h("i", { class: "rc-win", style: `left:${pct(lo)};right:calc(100% - ${pct(hi)})` }),
+      m.count != null ? h("i", { class: "rc-mark" + (inside ? "" : " out"), style: `left:${pct(m.count)}` }) : null,
+      lo <= 0 && 0 <= hi ? h("i", { class: "rc-zero", style: `left:${pct(0)}`, title: "0 (home)" }) : null);
+  } else track.replaceChildren();
+  $("#rcRange").replaceChildren(
+    h("span", { text: `saved ${m.saved_min ?? "?"} .. ${m.saved_max ?? "?"}` }),
+    m.dirty ? h("span", { class: "rc-pending", text: `pending ${m.pending_min} .. ${m.pending_max} (not saved)` }) : null,
+    m.count != null && lo != null ? h("span", { class: inside ? "rc-ok" : "rc-bad", text: inside ? "count inside the range" : "count OUTSIDE the range: Teleop · Arm would disable this motor" }) : null,
+    m.p === 0 ? h("span", { class: "rc-bad", text: "position P is 0: not tuned" }) : null);
+  for (const [id, v] of [["#rcMin", lo], ["#rcMax", hi]]) {
+    const el = $(id);
+    if (document.activeElement !== el && !el.dataset.edited) el.value = v ?? "";
+  }
+  $("#rcSave").disabled = !m.dirty || !!busy || !!jog;
+  $$("#rcBox .btn-row button").forEach((b) => { if (b.id !== "rcSave") b.disabled = !!busy || !m.joint; });
+  const msg = $("#rcMsg");
+  msg.className = "rc-msg" + (RCS.err ? " rc-bad" : "");
+  msg.textContent = RCS.err || RCS.msg || "";
+}
+let rcBusy = false;
+async function pollRc() {
+  if (!rcRunning()) { RCS = {}; renderRc(); return; }
+  if (rcBusy) return;
+  rcBusy = true;
+  try { RCS = await api("/api/rcsetup"); } catch { /* the next poll */ }
+  finally { rcBusy = false; }
+  renderRc();
 }
 
 function renderPad() {
@@ -898,7 +1025,7 @@ async function pollState() {
   try {
     STATE = await api("/api/state");
     renderHeader(); renderSystems(); updateModeBadges(); updateJobUI(); renderProcs();
-    updateStateMachine(); updateBuild(); renderArm();
+    updateStateMachine(); updateBuild(); renderArm(); renderRc();
   } catch (e) {
     $("#pills").replaceChildren(pill("Dashboard server unreachable", "bad", e.message));
   } finally { stateBusy = false; }
@@ -915,6 +1042,7 @@ async function boot() {
   await pollState();
   setInterval(pollState, 1500);
   setInterval(padTick, 50);
+  setInterval(pollRc, 250);
   pullLogs();
   $$("#outTabs button").forEach((b) => (b.onclick = () => setTab(b.dataset.side)));
   setTab(tab);

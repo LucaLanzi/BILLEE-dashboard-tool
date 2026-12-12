@@ -72,6 +72,7 @@ before **Run**. The commands are the ones in billee-software-2027's `docs/runnin
 | **Astronaut** | hotspot up → astronaut server → stream watcher, + Drive (option) | Drive's (option) | Astronaut page, Foxglove |
 | Sim · Ground station only | nothing | `sim_gz.launch.py foxglove:=true` | Foxglove (local) |
 | Bench test · Jetson only | `can-up` → `can-clear-faults` → `onboard_test.launch.py` | nothing | |
+| Arm · RoboClaw setup | `roboclaw_setup.py` on the rover host (no ROS): jog one RoboClaw motor, set zero / min / max, save to EEPROM ([below](#arm--roboclaw-setup)) | nothing | |
 
 The settings cover every argument in `running.md`:
 - **drivetrain:** real ODESCs, or Gazebo on the Jetson (`xvfb-run -a vglrun -d egl`);
@@ -95,6 +96,35 @@ shell syntax.
 2. the CAN or astronaut steps (a failed `can-up` or hotspot stops the run);
 3. the rover launch, then 5 s later the ground launch;
 4. the links.
+
+### Arm · RoboClaw setup
+
+Sets each RoboClaw motor's home (zero) and its soft limits (MinPos / MaxPos) from the dashboard,
+with no Motion Studio. Stop Teleop · Arm first: this mode opens the RoboClaws' USB ports itself
+(`billee_dash/roboclaw_setup.py`, run on the rover host with its python3: pyserial + PyYAML, no
+ROS). The motors are the `control: position` RoboClaw joints of `arm_axes.yaml` (axis 4, axis 5,
+the gripper); the solenoid isn't one.
+
+- **One motor at a time.** The panel's banner shows the selected motor (and the header a
+  *RoboClaw setup* pill); it turns orange while jogging. Pick another with the dropdown or the
+  gamepad's **X / B** (LT released). Switching stops every channel and drops unsaved edits.
+- **Jog:** hold **LT** and push the **left stick**: duty on the selected channel only, at most
+  **10 %** PWM, with no position limits. Release LT, or lose the gamepad stream for 0.3 s, and it
+  is 0.
+- **Zero here:** sets the encoder count to 0 where the motor is. It isn't saved: a quadrature
+  count is 0 at every power-up anyway, so 0 is "where the arm was at power-up". Power the arm on
+  at its home pose, or re-zero it here before Teleop · Arm.
+- **Set min here / Set max here** (or type them, **Use these**), then **Save to EEPROM**: writes
+  that motor's MinPos / MaxPos with its position PID gains unchanged, then stores the unit's
+  settings (command 94). The unit resets, which stops both its motors for a moment and zeroes
+  both counts, so the tool reads both counts first and puts them back. It refuses to save a
+  range that doesn't contain the motor's count (Teleop · Arm would disable it) or a motor whose
+  position P is 0 (untuned).
+- Teleop · Arm reads these at start: it clamps every target into MinPos / MaxPos and leaves out
+  a motor whose count is outside them.
+
+Commands go over the gamepad tunnel (`POST /api/rcsetup` → the relay port, 8771); its state
+comes back as `rc_setup {json}` lines (`GET /api/rcsetup`).
 
 ### Teleop · Arm: real or sim
 

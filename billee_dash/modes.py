@@ -326,7 +326,7 @@ OPTIONS = {
         "default": True,
         "help": "ros2 launch arm_bringup arm_teleop.launch.py joy:=false on the rover, next to "
                 "the arm driver, reading the same gamepad (/joy from wherever Gamepad on puts "
-                "it). Hold LT to jog, B / X to pick the joint.",
+                "it). Hold LT to jog, X / B for the next / previous joint, LT + Y for the solenoid.",
     },
     # Ground-station sim
     "gui": {
@@ -430,6 +430,12 @@ MODES = [
                     "bench_rviz", "rover_extra"],
         "links": [],
     },
+    {
+        "id": "arm-setup", "group": "test", "title": "Arm · RoboClaw setup", "short": "RC setup",
+        "summary": "Pick one RoboClaw motor, jog it by PWM (LT + left stick, 10 %), set its "
+                   "zero / min / max, save them to its EEPROM",
+        "options": [], "links": [],
+    },
 ]
 
 MODE_BY_ID = {m["id"]: m for m in MODES}
@@ -515,6 +521,9 @@ def _fmt_num(v):
 
 JOY_RELAY_PORT = 8771
 NO_GROUND_MSG = "needs the x86 ground-station container, which this machine doesn't use"
+
+
+RC_AXES = "ros2_ws/src/arm_bringup/config/arm_axes.yaml"  # in the rover's repo (the step's cwd)
 
 
 def joy_steps(port=JOY_RELAY_PORT):
@@ -756,6 +765,17 @@ def build(mode_id, values, cfg=None, ground=True):
             plan["rover"].append({
                 "id": "mode-arm-jog", "label": "arm_teleop.launch.py", "where": "container",
                 "ros": True, "cmd": cmd})
+
+    if mode_id == "arm-setup":
+        # On the rover host (pyserial, no ROS). It listens on the gamepad relay's port, so the
+        # dashboard's gamepad stream and its setup commands (POST /api/rcsetup) both reach it.
+        port = (cfg or {}).get("rover", {}).get("joy_relay_port", JOY_RELAY_PORT)
+        plan["rover"].append({
+            "id": "mode-rc-setup", "label": "RoboClaw setup", "where": "host",
+            "embed": "roboclaw_setup.py", "embed_env": "BILLEE_RC_SETUP",
+            "show": f"(dashboard) roboclaw_setup.py {int(port)} {RC_AXES}",
+            "cmd": f'exec python3 -u -c "$BILLEE_RC_SETUP" {int(port)} {RC_AXES}'})
+        plan["gamepad"] = True
 
     if mode_id == "sim-ground":
         args = ["foxglove:=true", f"gui:={_b(o['gui'])}", f"navigation:={_b(o['navigation'])}",

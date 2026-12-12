@@ -242,6 +242,26 @@ class TestCommanderBuild(unittest.TestCase):
         self.assertTrue(c.foxglove_url(layout="arm").startswith("foxglove://open?"))
         self.assertIn("layoutId=lay_arm2", c.foxglove_url(layout="arm"))
 
+    def test_rc_setup_commands_go_to_the_relay_port(self):
+        commander, c = self.commander()
+        sent = []
+        c.joy.send_obj = sent.append
+        with self.assertRaises(commander.ClientError):  # no setup mode running
+            c.rc_setup({"cmd": "zero"})
+        c.job = {"mode": "teleop-arm", "state": "running"}
+        with self.assertRaises(commander.ClientError):
+            c.rc_setup({"cmd": "zero"})
+        c.job = {"mode": "arm-setup", "state": "running"}
+        c.rc_setup({"cmd": "select", "joint": "end_effector"})
+        c.rc_setup({"cmd": "set_range", "min": "-5", "max": 7})
+        c.rc_setup({"cmd": "save", "joint": "end_effector"})
+        self.assertEqual(sent, [{"cmd": "select", "joint": "end_effector"},
+                                {"cmd": "set_range", "min": -5, "max": 7},
+                                {"cmd": "save", "joint": "end_effector"}])
+        for bad in ({"cmd": "rm"}, {"cmd": "set_range", "min": "x", "max": 1}):
+            with self.assertRaises(commander.ClientError):
+                c.rc_setup(bad)
+
     def test_no_rebuild_while_a_mode_runs(self):
         commander, c = self.commander()
         c.job = {"title": "Teleop · Drive", "state": "running"}
