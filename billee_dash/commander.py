@@ -7,6 +7,7 @@ rover's, over SSH (rover_link.py). The page talks only to this server:
     GET  /api/state              links, containers, processes, the running mode
     GET  /api/logs?since=&wait=  output of every process on both machines (long poll)
     GET  /api/rcsetup            Arm · RoboClaw setup: the selected motor, counts, bounds
+    GET  /api/arm                Teleop · Arm: the selected joint(s), live position + encoder counts
     POST /api/mode/preview|start|stop
     POST /api/rcsetup            Arm · RoboClaw setup: select / zero / set_min / set_max / save ...
     POST /api/can                CAN tools on the rover host
@@ -179,6 +180,32 @@ def arm_teleop_update(arm, text):
     return False
 
 
+ARM_JOG_PREFIX = "arm_jog "
+
+
+def arm_jog_update(arm, text):
+    """arm_joy_teleop prints `arm_jog {json}` whenever the selected joint(s) move: their live
+    position (rad, deg) and the drive's encoder counts. Kept as arm["enc"] (a list, one per
+    selected joint), not in the output."""
+    text = ANSI_RE.sub("", text)
+    i = text.find(ARM_JOG_PREFIX + "{")
+    if i < 0:
+        return False
+    try:
+        state = json.loads(text[i + len(ARM_JOG_PREFIX):])
+    except ValueError:
+        return False
+    joints = state.get("joints")
+    if not isinstance(joints, list):
+        return False
+    arm["enc"] = [{k: j.get(k) for k in ("joint", "driver", "rad", "deg", "counts")}
+                  for j in joints if isinstance(j, dict)]
+    arm["enc_t"] = time.time()
+    if "jogging" in state:
+        arm["jogging"] = bool(state["jogging"])
+    return True
+
+
 RC_SETUP_PREFIX = "rc_setup "
 
 
@@ -211,6 +238,8 @@ class Output:
         with self.cond:
             if proc == "mode-rc-setup" and rc_setup_update(self.rcsetup, text):
                 return  # 5 state lines a second: kept as state, not in the output
+            if proc == "mode-arm-jog" and arm_jog_update(self.arm, text):
+                return  # up to 5 a second while jogging: state, not output
             self.seq += 1
             self.lines.append([self.seq, ts or round(time.time(), 3), side, proc, stream, text])
             if proc == "mode-arm-jog":
@@ -974,6 +1003,8 @@ def make_handler(cmd):
                     return self._send(200, cmd.state())
                 if url.path == "/api/rcsetup":
                     return self._send(200, cmd.rc_setup_state())
+                if url.path == "/api/arm":
+                    return self._send(200, dict(cmd.out.arm))
                 if url.path == "/api/logs":
                     return self._send(200, cmd.out.since(int(q.get("since", 0)),
                                                          min(float(q.get("wait", 0)), 25.0)))

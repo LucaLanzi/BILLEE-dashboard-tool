@@ -843,13 +843,41 @@ function padTick() {
   }
   renderPad();
 }
-// Teleop · Arm: the joint the gamepad has selected (X / B cycle), from the teleop's own log lines.
+// Teleop · Arm: the joint the gamepad has selected (X / B cycle), from the teleop's own log lines,
+// and live, its position and encoder counts (arm_joy_teleop's `arm_jog {json}` lines, GET /api/arm
+// at 4 Hz while the mode runs; ARM is newer than STATE.arm, which comes every 1.5 s).
+let ARM = null;
+function armRunning() {
+  const j = STATE && STATE.job;
+  return !!(j && j.mode === "teleop-arm" && ["starting", "running", "degraded"].includes(j.state));
+}
+let armBusy = false;
+async function pollArm() {
+  if (!armRunning()) { ARM = null; return; }
+  if (armBusy) return;
+  armBusy = true;
+  try { ARM = await api("/api/arm"); } catch { /* the next poll */ }
+  finally { armBusy = false; }
+  renderArm();
+}
+const fmtCounts = (n) => (n < 0 ? "\u2212" : "+") + Math.abs(n).toLocaleString("en-US").replace(/,/g, "\u2009");
+// The live readout of the selected joint(s), or null if it isn't for them (yet).
+function armEncoders(a) {
+  const enc = a.enc || [];
+  if (!enc.length || enc.map((e) => e.joint).join("+") !== a.joint) return null;
+  return enc.map((e) => h("span", { class: "arm-enc" },
+    enc.length > 1 ? h("span", { class: "muted", text: e.joint.replace("joint_arm_", "axis ") }) : null,
+    h("span", { class: "arm-pos", text: e.rad == null ? "no position yet"
+      : `${e.rad >= 0 ? "+" : "\u2212"}${Math.abs(e.rad).toFixed(3)} rad · ${e.deg >= 0 ? "+" : "\u2212"}${Math.abs(e.deg).toFixed(1)}°` }),
+    e.counts == null ? null : h("b", { class: "arm-counts", title: e.driver === "pxx"
+      ? "P17/P20 encoder counts (6064h, 65536 per motor turn)"
+      : "RoboClaw encoder counts (absolute since power-up or its zero)", text: `${fmtCounts(e.counts)} counts` })));
+}
 function renderArm() {
   const box = $("#armBox");
   if (!box) return;
-  const j = STATE && STATE.job;
-  const a = (STATE && STATE.arm) || {};
-  const running = j && j.mode === "teleop-arm" && ["starting", "running", "degraded"].includes(j.state);
+  const a = Object.assign({}, (STATE && STATE.arm) || {}, ARM || {});
+  const running = armRunning();
   box.hidden = !(running && a.joint);
   if (box.hidden) return;
   const state = a.locked ? ["drive mode (RT): arm locked", "warn"]
@@ -864,7 +892,7 @@ function renderArm() {
       ? "opposite directions: the end joint rotates · A: back to one joint"
       : "same direction: the end joint goes up / down · A: roll" })
       : a.count ? h("span", { class: "muted", text: `${a.index}/${a.count} · ${a.driver}` }) : null,
-    h("span", { class: "arm-pos", text: a.pos && a.pos !== "?" ? `${a.pos} rad` : "no position yet" }),
+    ...(armEncoders(a) || [h("span", { class: "arm-pos", text: a.pos && a.pos !== "?" ? `${a.pos} rad` : "no position yet" })]),
     h("span", { class: "lb" + (state[1] === "ok" ? " on" : ""), text: state[0] }),
     a.solenoid !== undefined ? h("span", { class: "lb" + (a.solenoid ? " on" : ""), text: a.solenoid ? "solenoid ON" : "solenoid off" }) : null,
     h("span", { class: "muted arm-hint", text: "X / B: next / previous joint · A: axes 4 + 5 pitch / roll · LT + stick: jog · LT + Y: solenoid" }));
@@ -1065,6 +1093,7 @@ async function boot() {
   setInterval(pollState, 1500);
   setInterval(padTick, 50);
   setInterval(pollRc, 250);
+  setInterval(pollArm, 250);
   pullLogs();
   $$("#outTabs button").forEach((b) => (b.onclick = () => setTab(b.dataset.side)));
   setTab(tab);

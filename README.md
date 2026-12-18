@@ -150,6 +150,14 @@ is plugged in (**Arm RealSense**), in either drivetrain mode, with the ArUco and
 camera and its video, which frees the Jetson's CPU when the arm only picks things up. Foxglove then
 shows the video without marker outlines.
 
+**The arm line** (above the cards, while Teleop · Arm runs with the jog teleop) shows the joint the
+gamepad has selected (X / B, or axes 4 + 5 together with A) and, live while you jog it, its position
+in rad and degrees and its **encoder count**: the P17/P20's own count (6064h, 65536 per motor turn,
+× the reduction) or the RoboClaw's (absolute since it powered up or was zeroed in Arm · RoboClaw
+setup). The jog teleop prints these as `arm_jog {json}` lines whenever they change; the commander
+keeps them as state (`GET /api/arm`, polled 4 times a second) and out of the output pane. The same
+values are on `/arm/jog_status` for Foxglove.
+
 Foxglove opens on the rover's bridge in both modes, with the `rover_arm.json` layout
 ([Foxglove layouts](#foxglove-layouts)): the camera feed with the keyboard's keys drawn over it,
 and the arm model with the RealSense on the rover, the ArUco markers and the keyboard in 3D. In
